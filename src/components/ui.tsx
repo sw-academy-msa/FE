@@ -56,7 +56,8 @@ function focusFirstInvalid() {
     focusQueued = false;
     const a = document.activeElement;
     if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement) return;
-    document.querySelector<HTMLElement>('[data-invalid] :is(input, textarea, select)')?.focus();
+    const input = document.querySelector<HTMLElement>('[data-invalid] :is(input, textarea, select)');
+    input?.focus({ preventScroll: true }); input?.scrollIntoView({ block: 'center' });
   });
 }
 /** 오류가 새로 생기거나 바뀌면 흔들고(focus면 첫 틀린 칸으로 포커스). 화면이 열릴 때부터 있던 오류는 그대로 둔다 */
@@ -92,9 +93,22 @@ export function LiveStatus({ state, label = '불러오는 중이에요…' }: { 
 }
 export function Empty({ title, message, children }: { title: string; message?: string; children?: ReactNode }) { return <div className="flex min-h-[260px] flex-col items-center justify-center gap-4 py-12 text-center"><Package size={32} className="muted" strokeWidth={1}/><h2 className="text-headline font-bold">{title}</h2>{message && <p className="muted max-w-[280px] text-label leading-relaxed">{message}</p>}{children}</div>; }
 /** backTo: 뒤로 가기 버튼이 이전 기록 대신 갈 화면(탭 전환 기록이 쌓이는 화면 등) */
-export function Header({ title, subtitle, back = true, action, bare = false, backTo, onBack }: { title: string; subtitle?: string; back?: boolean; action?: ReactNode; bare?: boolean; backTo?: string; onBack?: () => void }) {
+/** 페이지 머리는 안전 영역까지 채우고, 입력칸 이동에 쓸 높이를 함께 둔다. 묶음 머리 안에서는 Header의 sticky를 끈다 */
+export function StickyHeader({ children, className = '' }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const root = document.documentElement, previous = root.style.getPropertyValue('--page-header-height');
+    const measure = () => root.style.setProperty('--page-header-height', `${el.getBoundingClientRect().height}px`);
+    measure(); const observer = new ResizeObserver(measure); observer.observe(el);
+    return () => { observer.disconnect(); if (previous) root.style.setProperty('--page-header-height', previous); else root.style.removeProperty('--page-header-height'); };
+  }, []);
+  return <header ref={ref} className={`page-header ${className}`}>{children}</header>;
+}
+export function Header({ title, subtitle, back = true, action, bare = false, backTo, onBack, sticky = true }: { title: string; subtitle?: string; back?: boolean; action?: ReactNode; bare?: boolean; backTo?: string; onBack?: () => void; sticky?: boolean }) {
   const navigate = useNavigate();
-  return <header className={bare ? 'mb-5 pb-3' : 'divider mb-5 pb-3'}><div className="flex min-h-9.5 items-center gap-3">{back && <button type="button" aria-label="이전 화면" onClick={() => onBack ? onBack() : backTo ? navigate(backTo, { replace: true }) : window.history.state?.idx > 0 ? navigate(-1) : navigate('/')} className="press -ml-3 grid h-11 w-11 shrink-0 place-items-center"><Icon name="Back" size={24}/></button>}<h1 className="min-w-0 flex-1 text-title font-bold tracking-[-.5px]">{title}</h1>{action}</div>{subtitle && <p className="muted mt-1 text-footnote leading-relaxed">{subtitle}</p>}</header>;
+  const Root = sticky ? StickyHeader : 'header';
+  return <Root className={bare ? 'mb-5 pb-3' : 'divider mb-5 pb-3'}><div className="flex min-h-9.5 items-center gap-3">{back && <button type="button" aria-label="이전 화면" onClick={() => onBack ? onBack() : backTo ? navigate(backTo, { replace: true }) : window.history.state?.idx > 0 ? navigate(-1) : navigate('/')} className="press -ml-3 grid h-11 w-11 shrink-0 place-items-center"><Icon name="Back" size={24}/></button>}<h1 className="min-w-0 flex-1 text-title font-bold tracking-[-.5px]">{title}</h1>{action}</div>{subtitle && <p className="muted mt-1 text-footnote leading-relaxed">{subtitle}</p>}</Root>;
 }
 export function Badge({ children, live = false, red = false }: { children: ReactNode; live?: boolean; red?: boolean }) { return <span className={`inline-flex w-fit items-center rounded-badge px-2 py-1 text-caption font-semibold ${live ? 'bg-green-soft text-green' : red ? 'bg-red-soft text-red' : 'bg-blue-soft text-text'}`}>{children}</span>; }
 /** 정보 한 줄(시안 결제 금액 Row): 이름 14 보조색, 값 14 굵게. strong은 합계 줄(위 구분선, 값 20 가장 굵게) */

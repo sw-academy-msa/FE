@@ -9,7 +9,7 @@ import type { AiQuestion, Draft, OptionDim, Product } from '../domain';
 import type { RegistrationMetadataDto } from '../api/types';
 import { atomic, getState, mutate, useStore } from '../store';
 import { imageData } from '../files';
-import { Button, Empty, ErrorBox, Header, LiveStatus, Modal, Note, ProductImage, Unavailable, useLeaveGuard, useToast } from '../components/ui';
+import { Button, Empty, ErrorBox, Header, StickyHeader, LiveStatus, Modal, Note, ProductImage, Unavailable, useLeaveGuard, useToast } from '../components/ui';
 import { useClock } from '../hooks';
 import { categoryTree } from '../categoryTree';
 import { INSPECTION_CHECKS, INSPECTION_PHOTOS, analysisInputChanged, analysisInputOf, analysisStale, aiResultPatch } from '../domain';
@@ -627,11 +627,13 @@ export function WizardPage() {
   }
 
   return <div className="space-y-6 pb-28">
-    <Header title={editId ? '판매 정보 수정' : '한정 판매 등록'} bare onBack={prevStep}/>
+    <StickyHeader>
+    <Header title={editId ? '판매 정보 수정' : '한정 판매 등록'} bare onBack={prevStep} sticky={false}/>
     <div className="-mt-4 space-y-2" role="group" aria-label={`판매 등록 ${step}/${STEPS}단계 ${STEP_TITLES[step - 1]}`}>
       <div className="flex items-center justify-between gap-3"><p className="text-body font-bold">{STEP_TITLES[step - 1]}</p><p className="shrink-0 text-label text-meta">{step}/{STEPS}</p></div>
       <ProgressBar value={step} max={STEPS} label={`${step}/${STEPS}단계 ${STEP_TITLES[step - 1]}`} isLabelHidden/>
     </div>
+    </StickyHeader>
     {(step === 2 || step === 3) && aiBox(true)}
     {(step === 1 || last) && <>
       {editing && <div className="-mt-4 space-y-3">

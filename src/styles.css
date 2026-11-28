@@ -273,3 +273,14 @@ main { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
 /* 숫자 굴러가기(RollingText): 바뀐 숫자만 아래에서 올라온다 */
 @keyframes sd-roll { from { transform: translateY(55%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 .sd-roll { display: inline-block; animation: sd-roll 260ms var(--ease-standard) both; }
+
+/* 페이지 머리는 본문 흐름 안에서 고정해 높이만큼 자리를 남긴다. 모달과 구매 버튼의 레이어는 그대로 둔다 */
+.page-header { position: sticky; top: 0; z-index: 35; margin-left: -16px; margin-right: -16px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; background: var(--surface); }
+.home-header { padding-bottom: 0; }
+html { scroll-padding-top: calc(var(--page-header-height, 100px) + 16px); }
+main :is(input, textarea, select, [data-field], [data-invalid]) { scroll-margin-top: 16px; }
+/* 메뉴 높이 60과 바닥 여백 위로 12px만 띄운다. 넓은 화면에서도 앱 안쪽에 둔다 */
+.home-sell-fab { position: fixed; bottom: calc(60px + max(14px, env(safe-area-inset-bottom, 0px)) + 12px); right: max(16px, calc(50% - 179px)); }
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .home-sell-fab { right: max(16px, env(safe-area-inset-right, 0px)); }
+}
