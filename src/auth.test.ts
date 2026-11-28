@@ -7,7 +7,7 @@ vi.stubGlobal('sessionStorage', { getItem: (k: string) => sess.get(k) ?? null, s
 vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {}, localStorage });
 const { sanitizeCode } = await import('./components/CodeInput');
 const { api, ApiError } = await import('./api');
-const { parseServerTime, sendCode, setPendingPrefs, flushPendingPrefs } = await import('./auth');
+const { parseServerTime, sendCode, setPendingPrefs, flushPendingPrefs, passwordError, validPassword } = await import('./auth');
 
 describe('인증번호 발송', () => {
   it('나노초 시각을 밀리초로 파싱한다', () => {
@@ -50,5 +50,20 @@ describe('가입 직후 설정 저장', () => {
     expect(calls.filter(c => c.startsWith('PUT')).every(c => c.endsWith('Bearer tok'))).toBe(true);
     expect(calls.filter(c => c.startsWith('PUT')).map(c => c.split(' ')[1])).toEqual(['/v1/accounts/me/notification-settings', '/v1/accounts/me/marketing-consent']);
     expect(await flushPendingPrefs()).toBe(true); expect(sess.size).toBe(0);
+  });
+});
+
+describe('비밀번호 규칙 안내', () => {
+  it('빠진 문자 종류와 공백 및 길이를 알려 준다', () => {
+    expect(passwordError('Password123')).toBe('특수문자를 포함해 주세요.');
+    expect(passwordError('Password!!!')).toBe('숫자를 포함해 주세요.');
+    expect(passwordError('12345678!')).toBe('영문을 포함해 주세요.');
+    expect(passwordError('Password 123!')).toBe('비밀번호에 공백을 사용할 수 없어요.');
+    expect(passwordError('A1!')).toBe('비밀번호는 8~64자로 입력해 주세요.');
+  });
+  it('기존 8~64자와 영문, 숫자, 특수문자 검증을 유지한다', () => {
+    for (const length of [8, 64]) { const value = 'A1!' + 'a'.repeat(length - 3); expect(validPassword(value)).toBe(true); expect(passwordError(value)).toBe(''); }
+    expect(validPassword('A1!' + 'a'.repeat(62))).toBe(false);
+    expect(passwordError('A1!' + 'a'.repeat(62))).toBe('비밀번호는 8~64자로 입력해 주세요.');
   });
 });
