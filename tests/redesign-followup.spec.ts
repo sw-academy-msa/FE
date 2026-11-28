@@ -12,6 +12,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
 async function pinned(page: Page) {
   const header = page.locator('.page-header').first();
   await expect(header).toBeVisible();
+  await expect(page.locator('main')).toHaveCSS('padding-top', '0px');
   await page.evaluate(() => window.scrollTo(0, 600));
   await expect.poll(async () => {
     const y = await page.evaluate(() => scrollY);

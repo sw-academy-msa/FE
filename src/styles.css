@@ -277,6 +277,7 @@ main { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
 /* 페이지 머리는 본문 흐름 안에서 고정해 높이만큼 자리를 남긴다. 모달과 구매 버튼의 레이어는 그대로 둔다 */
 .page-header { position: sticky; top: 0; z-index: 35; margin-left: -16px; margin-right: -16px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; background: var(--surface); }
 .home-header { padding-bottom: 0; }
+main:has(.page-header) { padding-top: 0; }
 html { scroll-padding-top: calc(var(--page-header-height, 100px) + 16px); }
 main :is(input, textarea, select, [data-field], [data-invalid]) { scroll-margin-top: 16px; }
 /* 메뉴 높이 60과 바닥 여백 위로 12px만 띄운다. 넓은 화면에서도 앱 안쪽에 둔다 */
