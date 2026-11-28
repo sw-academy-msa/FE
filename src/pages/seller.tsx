@@ -388,8 +388,9 @@ export function SellerOrdersPage() {
   if (!user.seller) return <Unavailable/>;
   const orders = allOrders.filter(o => o.status === tab);
   return <div>
-    <Header title="주문 관리"/>
+    <StickyHeader><Header title="주문 관리" sticky={false}/>
     <SellerStatusTabs label="판매자 주문 상태" tabs={states.map((value, i) => ({ value, label: ['결제완료', '배송준비', '배송중', '배송완료'][i] }))} value={tab} onChange={value => { const next = new URLSearchParams(params); next.set('state', value); setParams(next, { replace: true }); }}/>
+    </StickyHeader>
     <LiveStatus state={live}/>
     <div className="space-y-2">{orders.map(o => <Link to={`/seller/orders/${o.id}`} key={o.id} aria-label={`${o.product.name} 주문 상세 보기`} className="block min-h-11 rounded-dialog outline-offset-2 focus-visible:outline-2 focus-visible:outline-green">
       <AxCard padding={2} variant="default" className="space-y-2 rounded-dialog">
@@ -501,7 +502,7 @@ type SellerSection = 'selling' | 'info' | 'purchases' | 'settings';
 const SELLER_SECTIONS: Record<SellerSection, { title: string; desc: string; icon: IconName; to: string }> = {
   selling: { title: '판매 관리', desc: '상품, 현황, 주문, 문의', icon: 'Store', to: '/my/selling' },
   info: { title: '판매자 정보', desc: '서류, 재심사, 계좌, 출고지', icon: 'IdCard', to: '/my/seller-info' },
-  purchases: { title: '내 구매', desc: '주문·배송, 배송지, 문의', icon: 'Bag', to: '/my/purchases' },
+  purchases: { title: '내 구매', desc: '주문·배송, 배송지, 쿠폰, 문의', icon: 'Bag', to: '/my/purchases' },
   settings: { title: '설정', desc: '알림, 고객지원', icon: 'Settings', to: '/my/settings' },
 };
 function SellerMenu({ section, d }: { section: SellerSection; d: ReturnType<typeof useSellerMy> }) {
@@ -560,7 +561,7 @@ export function SellerMyPage() {
       </div>
       <div className="grid grid-cols-2 gap-2.5">{(Object.keys(SELLER_SECTIONS) as SellerSection[]).map(k => { const m = SELLER_SECTIONS[k]; return <Link key={k} to={m.to} className="press flex h-37 flex-col justify-between rounded-card bg-soft p-4.5">
         <span className="flex items-start justify-between"><span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-ink"><Icon name={m.icon} size={24}/></span><Icon name="Caret" size={18} className="muted"/></span>
-        <span className="space-y-[5px]"><span className="block text-title-sm font-extrabold">{m.title}</span><span className="muted block text-label leading-[17px]">{m.desc}</span></span>
+        <span className="space-y-[5px]"><span className="block text-title-sm font-extrabold">{m.title}</span><span className={`muted block text-label leading-[17px] ${k === 'purchases' ? 'whitespace-nowrap tracking-[-.8px]' : ''}`}>{m.desc}</span></span>
       </Link>; })}</div>
       <MembershipCouponSection coupons={false}/>
       <div className="pt-2 text-center"><LogoutButton/></div>
