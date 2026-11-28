@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('@astryxdesign/core/Selector', () => ({ Selector: () => null }));
 // store.ts가 import 시점에 window·localStorage를 쓴다(node 환경에는 없음)
 const mem = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) });
