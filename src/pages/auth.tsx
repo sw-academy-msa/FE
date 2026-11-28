@@ -5,7 +5,7 @@ import { Bell, Check, Eye, EyeOff, Info, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { Icon } from '../components/icons';
 import { CodeInput } from '../components/CodeInput';
-import { Button, ErrorBox, Field, Header, Modal, Note, useLeaveGuard, useToast } from '../components/ui';
+import { Button, ErrorBox, Field, Header, StickyHeader, Modal, Note, useLeaveGuard, useToast } from '../components/ui';
 import { getState, mutate, useStore } from '../store';
 import { initialAuth } from '../domain';
 import { enrollAnalytics, syncAnalyticsIdentity, withdrawAnalytics } from '../analytics';
@@ -28,7 +28,7 @@ function markOnboarded() { mutate(s => { (s.auth ??= initialAuth()).onboarded = 
 /** 시안 2단계 · 로그인의 Brand: 가운데 로고(폭 210), 위 56 아래 44 */
 function Wordmark() { return <div className="flex justify-center pb-11 pt-14"><BrandLogo width={210}/></div>; }
 /** 시안 2단계 · 로그인·회원가입: 뒤로 가기와 제목(구분선 없음), 로고, 본문 */
-function AuthShell({ title, children, onBack }: { title: string; children: ReactNode; onBack?: () => void }) { return <div className="flex min-h-[calc(100dvh-60px)] flex-col px-1 pb-8">{onBack ? <header className="flex min-h-11 items-center gap-1"><button aria-label="이전 화면" onClick={onBack} className="press -ml-3 grid h-11 w-11 place-items-center"><Icon name="Back" size={24}/></button><h1 className="text-title font-bold">{title}</h1></header> : <Header title={title} bare/>}<Wordmark/>{children}</div>; }
+function AuthShell({ title, children, onBack }: { title: string; children: ReactNode; onBack?: () => void }) { return <div className="flex min-h-[calc(100dvh-60px)] flex-col px-1 pb-8">{onBack ? <StickyHeader className="flex min-h-11 items-center gap-1"><button aria-label="이전 화면" onClick={onBack} className="press -ml-3 grid h-11 w-11 place-items-center"><Icon name="Back" size={24}/></button><h1 className="text-title font-bold">{title}</h1></StickyHeader> : <Header title={title} bare/>}<Wordmark/>{children}</div>; }
 function PasswordField({ label = '비밀번호', value, onChange, autoComplete = 'new-password', placeholder = '영문·숫자·특수문자 8~64자', maxLength = 32, error }: { error?: string; maxLength?: number; label?: string; value: string; onChange: (v: string) => void; autoComplete?: string; placeholder?: string }) { const [visible, setVisible] = useState(false); return <Field label={label} required error={error}><div className="relative"><input aria-label={label} type={visible ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} autoComplete={autoComplete} maxLength={maxLength} placeholder={placeholder} className={`${inputClass} pr-14`}/><button type="button" aria-label={`${label} ${visible ? '숨기기' : '보기'}`} onClick={() => setVisible(!visible)} className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center text-text">{visible ? <EyeOff size={22}/> : <Eye size={22}/>}</button></div></Field>; }
 /** 시작(시안 온보딩 · 시작): 가운데 로고와 문구, 아래 로그인·회원가입·둘러보기. 첫 방문(온보딩 삭제)도 여기서 시작한다 */
 export function WelcomePage() { const next = useNext(), navigate = useNavigate(), s = useStore(); if (signedIn(s)) return <Navigate to={next} replace/>; return <div className="flex min-h-[calc(100dvh-60px)] flex-col px-1 pb-2"><div className="flex flex-1 flex-col items-center justify-center gap-[19px]"><h1><span className="sr-only">STOCKDROP</span><BrandLogo width={210}/></h1><p className="font-number text-label">EVERY DROP, 3 HOURS ONLY</p></div><div className="space-y-2"><Button className="w-full" to={`/login?next=${encodeURIComponent(next)}`}>이메일로 로그인</Button><Button outline className="w-full" to={`/signup?next=${encodeURIComponent(next)}`}>이메일로 회원가입</Button><button className="press flex h-11 w-full items-center justify-center gap-1 text-callout font-semibold text-aux-strong" onClick={() => { markOnboarded(); navigate(next, { replace: true }); }}>가입 없이 둘러보기<Icon name="Caret" size={14}/></button></div></div>; }
@@ -329,11 +329,11 @@ export function NotificationSettingsPage() {
   };
   return <div className="flex min-h-[calc(100dvh-60px)] flex-col">
     {settingsMode ? <Header title="알림 설정"/> : <>
-    <header className="flex items-center justify-between py-3">
+    <StickyHeader className="flex items-center justify-between py-3">
       <button className="press -ml-3 grid h-11 w-11 place-items-center" aria-label="이전 화면" onClick={() => navigate(-1)}><Icon name="Back" size={24}/></button>
       <span className="text-title-sm font-bold">알림 설정</span>
       <button className="muted py-2 text-body" onClick={() => proceed()}>건너뛰기</button>
-    </header>
+    </StickyHeader>
     <div className="mb-1 h-[3px] w-full bg-line"><div className="h-[3px] w-full rounded-r-full bg-ink"/></div>
     <div className="flex justify-end py-2 text-footnote text-muted"><span className="font-bold text-text">1</span><span> / 1</span></div></>}
     <div className="flex-1 space-y-5 pt-2">

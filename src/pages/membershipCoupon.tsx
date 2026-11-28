@@ -80,7 +80,7 @@ type Sheet = '' | 'join' | 'card' | 'manage' | 'coupons' | 'result';
 /** 카드 인증 귀환 뒤 /my로 넘기는 결과(주소에 남기지 않고 화면 이동 state로만) */
 interface BillingResult { ok: boolean; purpose: BillingPurpose; message?: string; billingVersion?: number }
 /** 주문·배송 조회 바로 아래에 넣는다. 알림 딥링크: ?membership=manage|join, ?coupons=available|used|expired */
-export function MembershipCouponSection({ page = false }: { page?: boolean } = {}) {
+export function MembershipCouponSection({ page = false, coupons = true }: { page?: boolean; coupons?: boolean } = {}) {
   const ms = useMembership(); const [params, setParams] = useSearchParams(); const loc = useLocation(), navigate = useNavigate();
   const [result, setResult] = useState<BillingResult | undefined>(() => (loc.state as { billing?: BillingResult } | null)?.billing);
   const [sheet, setSheet] = useState<Sheet>(() => (result ? 'result' : '')), [couponTab, setCouponTab] = useState<CouponTab>('AVAILABLE');
@@ -105,11 +105,11 @@ export function MembershipCouponSection({ page = false }: { page?: boolean } = {
   return <>
     {params.get('claim') && <ClaimCampaignSheet key={params.get('claim')} code={params.get('claim')!} onClaimed={first.reload} onClose={() => { const next = new URLSearchParams(params); next.delete('claim'); setParams(next, { replace: true }); }}/>}
     {page ? <MembershipCard ms={ms} onJoin={() => setSheet('join')} onManage={() => setSheet('manage')} onCard={() => setSheet('card')}/> : <MembershipBanner ms={ms} onJoin={() => setSheet('join')}/>}
-    {(page || ms.view === 'none') && <RowButton label="내 쿠폰" right={couponRight} onClick={() => { setCouponTab('AVAILABLE'); setSheet('coupons'); }}/>}
+    {(!page && coupons) && <RowButton label="내 쿠폰" right={couponRight} onClick={() => { setCouponTab('AVAILABLE'); setSheet('coupons'); }}/>}
     {shown === 'join' && <MembershipJoinSheet purpose="join" onClose={close}/>}
     {shown === 'card' && <MembershipJoinSheet purpose="card" onClose={close}/>}
     {shown === 'result' && result && <BillingResultSheet result={result} ms={ms} onClose={() => { setResult(undefined); close(); }} onRetry={() => { setSheet(result.purpose === 'card' ? 'card' : 'join'); setResult(undefined); }} onCoupons={() => { setResult(undefined); setCouponTab('AVAILABLE'); setSheet('coupons'); }}/>}
-    {shown === 'manage' && ms.membership && <MembershipManageSheet ms={ms} couponRight={couponRight} onCoupons={() => { setCouponTab('AVAILABLE'); setSheet('coupons'); }} onClose={close}/>}
+    {shown === 'manage' && ms.membership && <MembershipManageSheet ms={ms} onClose={close}/>}
     {shown === 'manage' && !ms.membership && <Modal title="멤버십 관리" onClose={close}><LiveStatus state={{ loading: ms.loading, error: ms.error, reload: ms.reload }}/></Modal>}
     {shown === 'coupons' && <MyCouponsSheet initialTab={couponTab} onClose={() => { close(); first.reload(); }}/>}
   </>;
@@ -173,7 +173,7 @@ function MembershipJoinSheet({ purpose, onClose }: { purpose: BillingPurpose; on
 }
 
 /** 16 관리 시트 + 해지 확인(같은 시트 안 단계) */
-function MembershipManageSheet({ ms, couponRight, onCoupons, onClose }: { ms: ReturnType<typeof useMembership>; couponRight: string; onCoupons: () => void; onClose: () => void }) {
+function MembershipManageSheet({ ms, onClose }: { ms: ReturnType<typeof useMembership>; onClose: () => void }) {
   const m = ms.membership!, view = ms.view as MembershipView; const toast = useToast();
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const title = view === 'grace' ? '결제에 실패했어요' : view === 'cancelScheduled' ? `${md(m.entitlementUntil)}까지 이용` : view === 'pending' ? '가입을 확인하고 있어요' : '멤버십 이용 중';
@@ -190,7 +190,6 @@ function MembershipManageSheet({ ms, couponRight, onCoupons, onClose }: { ms: Re
   return <Modal title="멤버십 관리" onClose={onClose}><div className="space-y-4">
     <div className="rounded-inner bg-soft p-4"><div className="flex flex-wrap items-center gap-2"><h3 className="text-title font-bold">{title}</h3>{view === 'grace' && <Badge red>유예 중</Badge>}{view === 'cancelScheduled' && <Badge>해지 예약</Badge>}</div><p className="mt-2 text-label">무료배송 · 회원 전용 쿠폰</p></div>
     <div className="divider pb-3"><InfoRow label="월 이용료" value={m.amount ? money(m.amount) : '-'}/>{view === 'active' && <InfoRow label="다음 결제일" value={ymd(m.periodEnd)}/>}<InfoRow label={view === 'grace' ? '혜택 유지' : '이용 기한'} value={`${ymd(m.entitlementUntil)}까지`}/><InfoRow label="정기결제" value={view === 'active' ? '이용 중' : view === 'cancelScheduled' ? '해지 예약' : view === 'grace' ? '다시 시도 중' : '확인 중'}/></div>
-    <RowButton label="내 쿠폰 보기" right={couponRight} onClick={onCoupons}/>
     {ms.error && <ErrorBox message={ms.error}/>}
     <Button className="w-full" closeSheet>확인</Button>
     {(view === 'active' || view === 'grace') && !m.cancelRequested && <><Button outline className="w-full" onClick={() => setAsking(true)}>정기결제 해지하기</Button><p className="muted text-footnote leading-relaxed">해지하면 다음 정기결제가 중단돼요.<br/>남은 이용 기간 동안 혜택은 유지됩니다.</p></>}
