@@ -88,7 +88,6 @@ export function HomePage() {
     <div className="-mx-4 h-px bg-soft"/>
     <div className="flex items-end justify-between pt-2"><div><h2 className="text-title-lg font-extrabold tracking-[-.4px]">{query ? `검색 결과 ${products.length}개` : '새로 올라온 상품'}</h2></div>{showHero && <button className="text-label text-aux" onClick={() => setParam('state', '판매 예정')}>더보기</button>}</div>
     {products.length ? <HomePager items={products} page={page} onPage={i => setParam('p', i ? String(i + 1) : '')} render={p => <ProductCard key={p.id} product={p} now={now} availableCount={left(p)} notified={notified.includes(p.id)} onNotify={() => toggleNotify(p.id)}/>}/> : live.loading || live.error ? <LiveStatus state={live}/> : (!query && filter === '전체' && category !== '전체' ? <Empty title={`아직 ${category} 상품이 없어요`} message="새 상품이 올라오면 여기에 보여요. 다른 카테고리도 둘러보세요."><Button outline onClick={() => setParam('category', '전체')}>전체 상품 보기</Button></Empty> : <Empty title="검색 결과가 없어요" message="검색어나 카테고리를 바꿔 보세요."></Empty>)}
-    <p className="py-4 text-footnote text-meta">미판매 새 상품만 판매합니다. 중고·전시·하자 상품은 제외돼요.</p>
     {seller && <Link to="/seller/new" className="press home-sell-fab z-30 flex h-13 items-center gap-1.5 rounded-pill bg-ink pl-4 pr-5 text-headline font-bold text-white shadow-lg"><Icon name="Plus" size={24}/>판매 등록</Link>}
   </div>;
 }
