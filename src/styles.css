@@ -285,3 +285,14 @@ main :is(input, textarea, select, [data-field], [data-invalid]) { scroll-margin-
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .home-sell-fab { right: max(16px, env(safe-area-inset-right, 0px)); }
 }
+
+/* Keep schedule controls aligned with the other form inputs. */
+.sale-schedule-row .sale-schedule-control {
+  height: 48px; min-height: 48px; border: 0; border-radius: 12px;
+  background: var(--soft); padding: 0 10px; box-shadow: none;
+  font-size: 16px; line-height: 24px;
+}
+.sale-schedule-row .sale-schedule-control > span { font-size: inherit; white-space: nowrap; }
+.sale-schedule-row [role="combobox"] { height: 100%; min-width: 0; padding: 0; font-size: 16px; line-height: 24px; }
+.sale-schedule-row svg { flex-shrink: 0; width: 18px; height: 18px; }
+.sale-schedule-row .sale-schedule-control:focus-within { box-shadow: inset 0 0 0 1.5px var(--ink); }
