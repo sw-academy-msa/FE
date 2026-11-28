@@ -541,7 +541,7 @@ export function SellerMyPage() {
   if (!user.seller) return <Unavailable/>;
   return (
     <div className="space-y-4">
-      <StickyHeader className="space-y-1.5 pt-3"><h1 className="text-heading font-extrabold tracking-[-.4px]">마이페이지</h1><p className="muted text-body">스토어 정보와 내 구매·계정을 한 곳에서 관리하세요.</p></StickyHeader>
+      <StickyHeader className="pt-3"><h1 className="text-heading font-extrabold tracking-[-.4px]">마이페이지</h1></StickyHeader>
       <Link to="/seller/settings/account" aria-label="계정 설정" className="press flex items-center gap-4 pb-1 pt-4">
         <div className="grid h-15 w-15 shrink-0 place-items-center rounded-card bg-ink text-title-lg font-extrabold text-white">{d.initial}</div>
         <div className="min-w-0 flex-1 space-y-1">

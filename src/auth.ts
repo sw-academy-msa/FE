@@ -10,6 +10,13 @@ export const DEMO_PASSWORD = 'Stockdrop123!';
 export const normalizeEmail = (value: string) => value.trim().toLowerCase();
 export const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(value));
 export const validPassword = (value: string) => value.length >= 8 && value.length <= 64 && /[a-zA-Z]/.test(value) && /\d/.test(value) && /[^a-zA-Z0-9\s]/.test(value) && !/\s/.test(value);
+export function passwordError(value: string) {
+  if (!value) return '비밀번호를 입력해 주세요.';
+  if (/\s/.test(value)) return '비밀번호에 공백을 사용할 수 없어요.';
+  if (value.length < 8 || value.length > 64) return '비밀번호는 8~64자로 입력해 주세요.';
+  const missing = [!/[a-zA-Z]/.test(value) && '영문', !/\d/.test(value) && '숫자', !/[^a-zA-Z0-9\s]/.test(value) && '특수문자'].filter(Boolean);
+  return missing.length ? `${missing.join(', ')}${missing.at(-1) === '영문' ? '을' : '를'} 포함해 주세요.` : '';
+}
 export function signedIn(s: State) { return !!s.auth?.userId && s.auth.userId === s.activeUserId && s.users.some(u => u.id === s.auth!.userId); }
 export function safeNext(value: string | null | undefined) { return value && /^\/(?!\/)/.test(value) && !/[\\\r\n]/.test(value) && !/^\/(login|signup|welcome|onboarding|reset-password)(\/|\?|$)/.test(value) ? value : '/'; }
 export const loginHref = (next: string) => `/login?next=${encodeURIComponent(safeNext(next))}`;

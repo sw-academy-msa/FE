@@ -1,3 +1,4 @@
+import { PasswordRules } from '../components/PasswordRules';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
@@ -12,7 +13,7 @@ import { enrollAnalytics, syncAnalyticsIdentity, withdrawAnalytics } from '../an
 import { applyRecommendation, recommendationOn } from '../recommendation';
 import type { ApiError } from '../api';
 import { errorMessage, fieldErrors, fetchMySettings, saveMarketingConsent, saveNotificationSettings } from '../api';
-import { SignupLoginError, ensureSession, flushPendingPrefs, setPendingPrefs, loginHref, homePath, login, logout, normalizeEmail, resetPassword, safeNext, sendCode, signedIn, signup, validEmail, validPassword, verifyCode, demoLogin } from '../auth';
+import { SignupLoginError, ensureSession, flushPendingPrefs, setPendingPrefs, loginHref, homePath, login, logout, normalizeEmail, resetPassword, safeNext, sendCode, signedIn, signup, validEmail, validPassword, passwordError, verifyCode, demoLogin } from '../auth';
 import { DEMO_ACCOUNTS, DEMO_LOGIN, PUSH_DEBUG, USE_MOCK } from '../config';
 import { PushDebug } from '../components/PushDebug';
 import { PUSH_DENIED_TEXT, canSubscribePush, enablePush, pushPermission, pushState, requestPushPermission } from '../push';
@@ -29,7 +30,7 @@ function markOnboarded() { mutate(s => { (s.auth ??= initialAuth()).onboarded = 
 function Wordmark() { return <div className="flex justify-center pb-11 pt-14"><BrandLogo width={210}/></div>; }
 /** 시안 2단계 · 로그인·회원가입: 뒤로 가기와 제목(구분선 없음), 로고, 본문 */
 function AuthShell({ title, children, onBack }: { title: string; children: ReactNode; onBack?: () => void }) { return <div className="flex min-h-[calc(100dvh-60px)] flex-col px-1 pb-8">{onBack ? <StickyHeader className="flex min-h-11 items-center gap-1"><button aria-label="이전 화면" onClick={onBack} className="press -ml-3 grid h-11 w-11 place-items-center"><Icon name="Back" size={24}/></button><h1 className="text-title font-bold">{title}</h1></StickyHeader> : <Header title={title} bare/>}<Wordmark/>{children}</div>; }
-function PasswordField({ label = '비밀번호', value, onChange, autoComplete = 'new-password', placeholder = '영문·숫자·특수문자 8~64자', maxLength = 32, error }: { error?: string; maxLength?: number; label?: string; value: string; onChange: (v: string) => void; autoComplete?: string; placeholder?: string }) { const [visible, setVisible] = useState(false); return <Field label={label} required error={error}><div className="relative"><input aria-label={label} type={visible ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} autoComplete={autoComplete} maxLength={maxLength} placeholder={placeholder} className={`${inputClass} pr-14`}/><button type="button" aria-label={`${label} ${visible ? '숨기기' : '보기'}`} onClick={() => setVisible(!visible)} className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center text-text">{visible ? <EyeOff size={22}/> : <Eye size={22}/>}</button></div></Field>; }
+function PasswordField({ label = '비밀번호', value, onChange, autoComplete = 'new-password', placeholder = '영문, 숫자, 특수문자 8~64자', maxLength = 64, error }: { error?: string; maxLength?: number; label?: string; value: string; onChange: (v: string) => void; autoComplete?: string; placeholder?: string }) { const [visible, setVisible] = useState(false); return <Field label={label} required error={error}><div className="relative"><input aria-label={label} type={visible ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} autoComplete={autoComplete} maxLength={maxLength} placeholder={placeholder} className={`${inputClass} pr-14`}/><button type="button" aria-label={`${label} ${visible ? '숨기기' : '보기'}`} onClick={() => setVisible(!visible)} className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center text-text">{visible ? <EyeOff size={22}/> : <Eye size={22}/>}</button></div></Field>; }
 /** 시작(시안 온보딩 · 시작): 가운데 로고와 문구, 아래 로그인·회원가입·둘러보기. 첫 방문(온보딩 삭제)도 여기서 시작한다 */
 export function WelcomePage() { const next = useNext(), navigate = useNavigate(), s = useStore(); if (signedIn(s)) return <Navigate to={next} replace/>; return <div className="flex min-h-[calc(100dvh-60px)] flex-col px-1 pb-2"><div className="flex flex-1 flex-col items-center justify-center gap-[19px]"><h1><span className="sr-only">STOCKDROP</span><BrandLogo width={210}/></h1><p className="font-number text-label">EVERY DROP, 3 HOURS ONLY</p></div><div className="space-y-2"><Button className="w-full" to={`/login?next=${encodeURIComponent(next)}`}>이메일로 로그인</Button><Button outline className="w-full" to={`/signup?next=${encodeURIComponent(next)}`}>이메일로 회원가입</Button><button className="press flex h-11 w-full items-center justify-center gap-1 text-callout font-semibold text-aux-strong" onClick={() => { markOnboarded(); navigate(next, { replace: true }); }}>가입 없이 둘러보기<Icon name="Caret" size={14}/></button></div></div>; }
 export function LoginPage() {
@@ -161,7 +162,7 @@ export function SignupInfoPage() {
   return (
     <AuthShell title="가입 정보 입력" onBack={() => navigate(`/signup?next=${encodeURIComponent(next)}`)}>
       <p className="mb-6 text-body text-muted">구매와 판매에 사용할 하나의 계정을 만들어요.</p>
-      <form className="space-y-6" onSubmit={async e => { e.preventDefault(); if (busy) return; setError(''); if (password !== confirmation) return setError('비밀번호가 일치하지 않습니다.'); setBusy(true); setFields({}); try { await signup({ email, password, name: nameValue.trim(), phone, ...checks }); leave.allowLeave(); navigate(`/signup/done?next=${encodeURIComponent(next)}`, { replace: true }); } catch (e) { if (e instanceof SignupLoginError) { toast('가입은 완료됐어요. 로그인해 주세요.'); navigate(loginHref(`/notifications/settings?next=${encodeURIComponent(next)}`), { replace: true }); return; } const f = fieldErrors(e); setFields(f); setError(Object.keys(f).length && !f.email && !f.verificationToken ? '' : (e as Error).message); } finally { setBusy(false); } }}>
+      <form className="space-y-6" onSubmit={async e => { e.preventDefault(); if (busy) return; setError(''); if (!validPassword(password)) { setFields({ password: passwordError(password) }); return; } if (password !== confirmation) return setError('비밀번호가 일치하지 않습니다.'); setBusy(true); setFields({}); try { await signup({ email, password, name: nameValue.trim(), phone, ...checks }); leave.allowLeave(); navigate(`/signup/done?next=${encodeURIComponent(next)}`, { replace: true }); } catch (e) { if (e instanceof SignupLoginError) { toast('가입은 완료됐어요. 로그인해 주세요.'); navigate(loginHref(`/notifications/settings?next=${encodeURIComponent(next)}`), { replace: true }); return; } const f = fieldErrors(e); setFields(f); setError(Object.keys(f).length && !f.email && !f.verificationToken ? '' : (e as Error).message); } finally { setBusy(false); } }}>
         <div className="flex items-center justify-between border-b border-line pb-4">
           <div className="flex items-center gap-2 min-w-0"><span className="min-w-0 break-all text-label">{normalizeEmail(email)}</span><span className="shrink-0 rounded-full bg-green-soft px-2 py-0.5 text-caption font-semibold text-green">인증 완료</span></div>
           <button type="button" onClick={() => navigate(`/signup?next=${encodeURIComponent(next)}`)} className="muted shrink-0 p-2 text-footnote underline">이메일 변경</button>
@@ -169,7 +170,8 @@ export function SignupInfoPage() {
         {!verified && <Note>인증 시간이 지났어요. 이메일을 다시 인증해 주세요.</Note>}
         <Field label="이름" required error={fields.name}><input aria-label="이름" value={nameValue} onChange={e => setNameValue(e.target.value)} autoComplete="name" maxLength={30} className={inputClass}/></Field>
         <Field label="휴대폰 번호" required hint="주문·배송 및 문의 연락처로 사용해요."><input aria-label="휴대폰 번호" type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" maxLength={13} placeholder="01012345678" className={inputClass}/></Field>
-        <PasswordField value={password} onChange={setPassword} error={fields.password}/>
+        <PasswordField value={password} onChange={v => { setPassword(v); setFields(f => ({ ...f, password: '' })); }} error={password ? passwordError(password) || fields.password : fields.password}/>
+        <PasswordRules value={password} attempted={!!fields.password}/>
         <PasswordField label="비밀번호 확인" value={confirmation} onChange={setConfirmation} placeholder="비밀번호를 한 번 더 입력해 주세요"/>
         {confirmation && confirmation !== password && <p className="text-footnote text-red">비밀번호가 일치하지 않아요.</p>}
         <fieldset className="space-y-3 border-t border-line pt-5">
@@ -178,7 +180,7 @@ export function SignupInfoPage() {
           {([['age', '만 14세 이상', '필수', false], ['terms', '서비스 이용약관', '필수', true], ['privacy', '개인정보 수집·이용', '필수', true], ['marketing', '혜택 및 마케팅 정보 수신', '선택', false]] as const).map(([key, label, badge, hasView]) => <div key={key} className="flex items-center gap-2"><label className="flex min-w-0 flex-1 items-center gap-2 text-footnote"><input type="checkbox" checked={checks[key]} onChange={e => setChecks({ ...checks, [key]: e.target.checked })} className="h-4 w-4 shrink-0"/><span className={`shrink-0 rounded px-1 py-px text-[9px] font-bold ${badge === '필수' ? 'bg-ink text-surface' : 'border border-line text-muted'}`}>{badge}</span>{label}</label>{hasView && <button type="button" aria-label={key === 'terms' ? '이용약관 보기' : '개인정보 동의 내용 보기'} onClick={() => setLegal(key)} className="muted shrink-0 p-2 text-footnote underline">보기</button>}</div>)}
         </fieldset>
         <ErrorBox message={error}/>
-        <Button type="submit" className="w-full" disabled={busy || !verified || !nameValue.trim() || !phone || !validPassword(password) || password !== confirmation || !checks.age || !checks.terms || !checks.privacy}>{busy ? '가입 중…' : '가입하기'}</Button>
+        <Button type="submit" className="w-full" disabled={busy || !verified || !nameValue.trim() || !phone || password !== confirmation || !checks.age || !checks.terms || !checks.privacy}>{busy ? '가입 중…' : '가입하기'}</Button>
       </form>
       {legal && <Modal title={legal === 'terms' ? '서비스 이용약관' : '개인정보 수집·이용'} onClose={() => setLegal('')}><LegalContent kind={legal}/><Button className="mt-6 w-full" closeSheet>내용 확인</Button></Modal>}
     </AuthShell>
@@ -230,11 +232,8 @@ export function ResetPasswordNewPage() {
         <form className="space-y-6" onSubmit={async e => { e.preventDefault(); if (busy) return; setError(''); if (password !== confirmation) return setError('비밀번호가 일치하지 않습니다.'); setBusy(true); try { await resetPassword(email, password); setDone(true); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}>
           <h1 className="text-heading font-bold">새 비밀번호를 설정해 주세요</h1>
           <p className="text-body text-muted">변경이 끝나면 로그인 화면으로 이동해요.</p>
-          <PasswordField label="새 비밀번호" value={password} onChange={setPassword}/>
-          {password && <div className="flex gap-4 text-label font-bold">
-            <span className={password.length >= 8 && password.length <= 64 ? 'text-green' : 'text-muted'} style={{display:'flex',alignItems:'center',gap:4}}><Check size={13} strokeWidth={2}/>8~64자</span>
-            <span className={/[a-zA-Z]/.test(password) && /\d/.test(password) && /[^a-zA-Z0-9]/.test(password) ? 'text-green' : 'text-muted'} style={{display:'flex',alignItems:'center',gap:4}}><Check size={13} strokeWidth={2}/>영문·숫자·특수문자</span>
-          </div>}
+          <PasswordField label="새 비밀번호" value={password} onChange={setPassword} error={password ? passwordError(password) : undefined}/>
+          <PasswordRules value={password}/>
           <PasswordField label="새 비밀번호 확인" value={confirmation} onChange={setConfirmation}/>
           {confirmation && confirmation === password && <p className="text-label text-green">비밀번호가 일치해요.</p>}
           {confirmation && confirmation !== password && <p className="text-footnote text-red">비밀번호가 일치하지 않아요.</p>}
