@@ -31,7 +31,7 @@ const BILLING_NONE = { subscriptionId: null, state: 'NONE', autoRenew: false, pe
 const CONFIG = { clientKey: 'test_ck_x', planVersion: 'monthly-v1', amount: 4900, currency: 'KRW', termsVersion: 'recurring-v1', successUrl: 'https://stockdrop-app.vercel.app/membership/billing/success', failUrl: 'https://stockdrop-app.vercel.app/membership/billing/fail' };
 const checkout = (o: Record<string, unknown> = {}) => ({ orderId: ORDER, orderNumber: 'SD-' + ORDER, version: 2, state: 'HELD', delivery: null, productId: P1, sellerId: 'seller-x', productName: '코튼 데일리 셔츠', brandOrStore: '아틀리에 노트', items, address, unitPrice: 50000, shippingFee: 3000, originalShippingFee: 3000, membershipShippingDiscount: 3000, effectiveShippingFee: 0, totalAmount: 47000, itemsAmount: 50000, couponIssueId: C1, couponState: 'LOCKED', couponRejectCode: null, couponDiscount: 3000, dispatchBusinessDays: 2, expiresAt: iso(Date.now() + 300_000), serverTime: iso(Date.now()), paymentAttemptId: null, confirmedAt: null, carrier: null, trackingNumber: null, purchaseConfirmedAt: null, failureCode: null, termsVersion: 'v1', ...o });
 
-interface Server { campaignProduct?: string; membership: unknown; billing: unknown; consent: boolean; mine: Record<string, unknown[]>; applicable: unknown[]; checkout: Record<string, unknown>; orderDetail?: Record<string, unknown>; aiEvents: { name: string; productId?: string; couponIssueId?: string; promotionId?: string; clientEventId: string }[]; created: Record<string, unknown>[]; claims: number; cancels: number; refreshes: number; alerts: string[]; product?: Record<string, unknown>; sessions: { key: string | null; body: Record<string, unknown> }[]; completions: { key: string | null; body: Record<string, unknown>; url: string }[]; withdraws: number; sessionError?: string; afterComplete?: () => void }
+interface Server { seller?: boolean; campaignProduct?: string; membership: unknown; billing: unknown; consent: boolean; mine: Record<string, unknown[]>; applicable: unknown[]; checkout: Record<string, unknown>; orderDetail?: Record<string, unknown>; aiEvents: { name: string; productId?: string; couponIssueId?: string; promotionId?: string; clientEventId: string }[]; created: Record<string, unknown>[]; claims: number; cancels: number; refreshes: number; alerts: string[]; product?: Record<string, unknown>; sessions: { key: string | null; body: Record<string, unknown> }[]; completions: { key: string | null; body: Record<string, unknown>; url: string }[]; withdraws: number; sessionError?: string; afterComplete?: () => void }
 const server = (o: Partial<Server> = {}): Server => ({ membership: membership(), billing: null, consent: true, mine: { AVAILABLE: [coupon(C1), coupon(C2, { name: '첫 구매 쿠폰', amount: 1000, validUntil: iso(Date.now() + 30 * 86_400_000) }), coupon(C3, { name: '가을 쿠폰', amount: 5000, status: 'LOCKED' })], USED: [coupon('u1', { status: 'USED' })], EXPIRED: [] }, applicable: [{ coupon: coupon(C1), estimatedDiscount: 3000 }, { coupon: coupon(C2, { name: '첫 구매 쿠폰', amount: 1000 }), estimatedDiscount: 1000 }], checkout: checkout(), aiEvents: [], created: [], claims: 0, cancels: 0, refreshes: 0, alerts: [], sessions: [], completions: [], withdraws: 0, ...o });
 
 async function serve(page: Page, sv: Server) {
@@ -41,8 +41,8 @@ async function serve(page: Page, sv: Server) {
     const body = () => route.request().postDataJSON() as Record<string, unknown>;
     let data: unknown = {}, status = 200;
     if (path.endsWith('/auth/csrf')) data = { headerName: 'X-CSRF', token: 'csrf' };
-    else if (path.endsWith('/auth/login') || path.endsWith('/auth/refresh')) { if (path.endsWith('/refresh')) sv.refreshes++; data = { accessToken: 'test-token', accountId: ACC, roles: ['BUYER'], expiresAt: '2030-01-01T00:00:00Z', tokenType: 'Bearer' }; }
-    else if (path.endsWith('/accounts/me')) data = { id: ACC, name: '김민지', roles: ['BUYER'] };
+    else if (path.endsWith('/auth/login') || path.endsWith('/auth/refresh')) { if (path.endsWith('/refresh')) sv.refreshes++; data = { accessToken: 'test-token', accountId: ACC, roles: sv.seller ? ['BUYER', 'SELLER'] : ['BUYER'], expiresAt: '2030-01-01T00:00:00Z', tokenType: 'Bearer' }; }
+    else if (path.endsWith('/accounts/me')) data = { id: ACC, name: '김민지', roles: sv.seller ? ['BUYER', 'SELLER'] : ['BUYER'] };
     else if (path.endsWith('/ai/analytics/identity')) { if (!sv.consent) { await route.fulfill({ status: 404, json: { code: 'PERSONALIZATION_NOT_FOUND', message: '없음' } }); return; } data = { analyticsId: '7a7a7a7a-1b1b-4c4c-8d8d-9e9e9e9e9e9e', consentedAt: iso(0) }; }
     else if (path.endsWith('/ai/events') && method === 'POST') { sv.aiEvents.push(...(body().events as Server['aiEvents'])); status = 202; data = null; }
     else if (path.endsWith('/accounts/me/membership/cancellation') && method === 'DELETE') { sv.withdraws++; sv.membership = membership({ sourceVersion: 9 }); status = 202; data = { commandId: 'd0d0d0d0-1111-4222-8333-444444444444', status: 'PENDING', refreshRequired: true }; }
@@ -96,19 +96,17 @@ test('마이페이지: 이용 중 멤버십 카드, 내 쿠폰(탭 3개, 사용 
   const card = page.getByRole('region', { name: 'STOCKDROP 멤버십' });
   await expect(card.getByRole('heading', { name: '멤버십 이용 중' })).toBeVisible();
   await expect(card.getByText('12월 26일 · 4,900원')).toBeVisible();
-  // 마이페이지 순서: 주문·배송 조회 → 멤버십 배너(이용 중) → 회원 권한. 회원의 내 쿠폰은 멤버십 화면에 있고, 배너를 누르면 멤버십 화면으로 간다(리디자인)
+  // 쿠폰은 멤버십과 분리해 마이에만 둔다. 멤버십 화면에는 진입 버튼이 없다
+  await expect(page.getByRole('button', { name: /내 쿠폰/ })).toHaveCount(0);
   await page.goto('/#/my');
-  const order = await page.evaluate(() => ['주문 · 배송 조회', 'STOCKDROP 멤버십(이용 중)', '회원 권한'].map(t => [...document.querySelectorAll('main *')].findIndex(e => e.children.length === 0 && e.textContent?.trim() === t)));
-  expect(order.every(i => i >= 0)).toBe(true); expect(order).toEqual([...order].sort((a, b) => a - b));
-  await expect(page.getByText('내 쿠폰', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /STOCKDROP 멤버십\(이용 중\)/ }).click(); await expect(page).toHaveURL(/#\/my\/membership$/);
-  await expect(page.getByRole('button', { name: /내 쿠폰 2장 · 곧 만료 1장/ })).toBeVisible(); await noOverflow(page);
+  await expect(page.getByRole('button', { name: /내 쿠폰 2장/ })).toBeVisible();
   await page.getByRole('button', { name: /내 쿠폰/ }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('3,000원 할인')).toBeVisible(); await expect(sheet.getByText('사용 중')).toBeVisible(); await expect(sheet.getByText(/일 후 만료|오늘 만료/)).toBeVisible();
   await sheet.getByRole('button', { name: '사용 완료', exact: true }).click(); await expect(sheet.getByText('회원 전용 쿠폰 · 3,000원 할인')).toBeVisible();
   await sheet.getByRole('button', { name: '만료', exact: true }).click(); await expect(sheet.getByText('만료된 쿠폰이 없어요')).toBeVisible();
   await sheet.getByRole('button', { name: '닫기' }).last().click(); await expect(sheet).toHaveCount(0);
+  await page.goto('/#/my/membership');
   await card.getByRole('button', { name: '멤버십 관리' }).click();
   const manage = page.getByRole('dialog');
   await expect(manage.getByText('2026.12.26까지')).toBeVisible();
@@ -295,4 +293,37 @@ test('로그인이 풀린 채 귀환하면 로그인 뒤 이어서 completion(�
   await expect(page.getByRole('dialog').getByText('멤버십 가입 완료')).toBeVisible({ timeout: 20000 });
   expect(sv.completions[0]).toMatchObject({ key: '6f6f6f6f-1111-4222-8333-444444444444', body: { authKey: 'ak_hash', customerKey: 'ck_test' } });
   expect(sv.completions[0].url).not.toContain('authKey');
+});
+
+for (const seller of [false, true]) for (const mode of ['member', 'none', 'loading', 'failed'] as const) test(`내 쿠폰은 멤버십 ${mode}와 무관하게 ${seller ? '판매자 내 구매' : '구매자 마이'}에서 열린다`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sv = server({ seller, membership: mode === 'none' ? NONE : membership() });
+  await serve(page, sv);
+  let release: () => void = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  if (mode === 'loading' || mode === 'failed') await page.route('**/accounts/me/membership', async route => {
+    if (mode === 'loading') await gate;
+    await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '잠시 후 다시 시도해 주세요.' } });
+  });
+  try {
+    await login(page, seller ? '/my/purchases' : '/my');
+    if (mode === 'failed') await expect(page.getByText(/멤버십 상태를 확인하지 못했어요/)).toBeVisible();
+    if (mode === 'loading') await expect(page.getByRole('button', { name: /STOCKDROP 멤버십/ })).toHaveAttribute('aria-busy', 'true');
+    await page.getByRole('button', { name: /내 쿠폰/ }).click();
+    await expect(page.getByRole('dialog', { name: '내 쿠폰', exact: true }).getByText('3,000원 할인')).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: '닫기' }).last().click();
+    if (mode !== 'loading') {
+      await page.goto('/#/my/membership');
+      await expect(page.getByRole('button', { name: /내 쿠폰/ })).toHaveCount(0);
+    }
+  } finally { release(); }
+});
+
+test('멤버십 화면에서도 쿠폰과 받기 딥링크는 같은 시트를 연다', async ({ page }) => {
+  const sv = server(); await serve(page, sv); await login(page, '/my/membership?coupons=used');
+  await expect(page.getByRole('dialog', { name: '내 쿠폰', exact: true }).getByRole('button', { name: '사용 완료', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('dialog').getByRole('button', { name: '닫기' }).last().click();
+  await page.goto('/#/my/membership?claim=WELCOME_1000');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('웰컴 쿠폰', { exact: true })).toBeVisible();
 });

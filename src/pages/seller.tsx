@@ -15,7 +15,7 @@ import type { Order, Product, SellerSettings } from '../domain';
 import { atomic, mutate, useStore } from '../store';
 import { endSession } from '../auth';
 import { addBusinessDays, dateTime, kstDay, kstShort, kstSlot, openDay, useClock } from '../hooks';
-import { Badge, Button, clockLeft, CopyButton, copyText, Toggle, Empty, ErrorBox, Field, Header, InfoRow, LiveStatus, MenuRow, Modal, Note, ORDER_LABELS, ProductImage, ProductSummary, Unavailable, useLeaveGuard, useToast } from '../components/ui';
+import { Badge, Button, clockLeft, CopyButton, copyText, Toggle, Empty, ErrorBox, Field, Header, StickyHeader, InfoRow, LiveStatus, MenuRow, Modal, Note, ORDER_LABELS, ProductImage, ProductSummary, Unavailable, useLeaveGuard, useToast } from '../components/ui';
 import { PdfField } from '../components/PdfField';
 import { AddressBookFormPage, AddressBookPage } from './sellerAddresses';
 import { SalesRestrictionBanner } from './sellerReview';
@@ -540,7 +540,7 @@ export function SellerMyPage() {
   if (!user.seller) return <Unavailable/>;
   return (
     <div className="space-y-4">
-      <div className="space-y-1.5 pt-3"><h1 className="text-heading font-extrabold tracking-[-.4px]">마이페이지</h1><p className="muted text-body">스토어 정보와 내 구매·계정을 한 곳에서 관리하세요.</p></div>
+      <StickyHeader className="space-y-1.5 pt-3"><h1 className="text-heading font-extrabold tracking-[-.4px]">마이페이지</h1><p className="muted text-body">스토어 정보와 내 구매·계정을 한 곳에서 관리하세요.</p></StickyHeader>
       <Link to="/seller/settings/account" aria-label="계정 설정" className="press flex items-center gap-4 pb-1 pt-4">
         <div className="grid h-15 w-15 shrink-0 place-items-center rounded-card bg-ink text-title-lg font-extrabold text-white">{d.initial}</div>
         <div className="min-w-0 flex-1 space-y-1">
@@ -562,7 +562,7 @@ export function SellerMyPage() {
         <span className="flex items-start justify-between"><span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-ink"><Icon name={m.icon} size={24}/></span><Icon name="Caret" size={18} className="muted"/></span>
         <span className="space-y-[5px]"><span className="block text-title-sm font-extrabold">{m.title}</span><span className="muted block text-label leading-[17px]">{m.desc}</span></span>
       </Link>; })}</div>
-      <MembershipCouponSection/>
+      <MembershipCouponSection coupons={false}/>
       <div className="pt-2 text-center"><LogoutButton/></div>
     </div>
   );
