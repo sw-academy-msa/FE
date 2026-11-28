@@ -128,7 +128,7 @@ body { height: auto; min-height: 100%; overflow-x: clip; }
   button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   input, textarea, select { accent-color: var(--ink); }
   textarea { resize: vertical; }
-  .font-number { font-family: 'Inter', 'Noto Sans KR', sans-serif; }
+  .font-number { font-family: 'Inter', 'Pretendard Variable', sans-serif; }
   /* Astryx 테마는 html 전체의 h1~h6, p, small 글자 크기와 글꼴을 정한다(reset 레이어). 지금 화면은 body 13px을 물려받으므로 되돌린다 */
   h1, h2, h3, h4, h5, h6, p, small { font-family: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; color: inherit; }
 }

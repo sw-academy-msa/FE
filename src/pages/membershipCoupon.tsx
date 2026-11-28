@@ -126,7 +126,7 @@ function MembershipBanner({ ms, onJoin }: { ms: ReturnType<typeof useMembership>
 
 /** 멤버십 화면(시안 2단계 · 마이 › STOCKDROP 멤버십): 지금 멤버십 카드(가입·관리·카드 다시 등록·해지 취소)와 내 쿠폰 */
 export function MembershipPage() {
-  return <div className="space-y-5"><Header title="마이페이지" backTo="/my" bare/><div className="-mt-3 flex items-center gap-3.5"><span className="grid h-12 w-12 place-items-center rounded-full bg-soft text-ink"><Icon name="Star" size={24}/></span><h1 className="text-[26px] font-extrabold tracking-[-.8px]">STOCKDROP 멤버십</h1></div><MembershipCouponSection page/></div>;
+  return <div className="space-y-5"><Header title="마이페이지" backTo="/my" bare/><div className="-mt-3 flex items-center gap-3.5"><span className="grid h-12 w-12 place-items-center rounded-full bg-soft text-ink"><Icon name="Star" size={24}/></span><h1 className="text-[23px] font-extrabold tracking-[-.8px]">STOCKDROP 멤버십</h1></div><MembershipCouponSection page/></div>;
 }
 
 function MembershipCard({ ms, onJoin, onManage, onCard }: { ms: ReturnType<typeof useMembership>; onJoin: () => void; onManage: () => void; onCard: () => void }) {
