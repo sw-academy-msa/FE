@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CompositionInput } from '../components/CompositionInput';
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { Selector } from '@astryxdesign/core/Selector';
+import { SALE_HOURS, SALE_MINUTES, saleTime, saleTimes } from '../saleSchedule';
 import type { ReactNode, TextareaHTMLAttributes } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, AlertTriangle, ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, Hash, Image as ImageIcon, Info, Link2, Minus, Package, Plus, ShieldCheck, Sparkles, Timer, X } from 'lucide-react';
@@ -217,7 +219,6 @@ function GrowTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea ref={ref} rows={1} {...props}/>;
 }
 const stepUrl = (suffix: string, n: number, extra = '') => `/seller/new${suffix}${suffix ? '&' : '?'}step=${n}${extra}`;
-const TIME_SLOTS = Array.from({ length: 48 }, (_, i) => hhmm(Math.floor(i / 2), i % 2 * 30));
 
 /* ── 판매 상품 등록 / 판매 정보 수정 ─────────────────────────────────────────────── */
 export function WizardPage() {
@@ -380,7 +381,9 @@ export function WizardPage() {
   const start = new Date(d.startsAt), startOk = Number.isFinite(start.getTime());
   // 판매 기간은 시작부터 3시간 고정(endsAt = startsAt + 3시간, 서버가 계산). 날짜가 바뀌면 날짜도 보여 준다
   const end = new Date(start.getTime() + SALE_MS), endLabel = startOk ? `${end.getDate() !== start.getDate() ? `${dateLabel(localDateTime(end.getTime()))} ` : ''}${hhmm(end.getHours(), end.getMinutes())}` : '';
-  const setDate = (date: string) => { if (!date) return; patch({ startsAt: `${date}T${startOk ? hhmm(start.getHours(), start.getMinutes()) : '21:00'}` }); };
+  const startDate = (startOk ? localDateTime(start.getTime()) : localDateTime(now)).slice(0, 10);
+  const times = saleTimes(startDate, now), hour = startOk ? String(start.getHours()).padStart(2, '0') : '', minute = startOk ? String(start.getMinutes()).padStart(2, '0') : '';
+  const setDate = (date: string) => { if (!date) return; const preferred = startOk ? hhmm(start.getHours(), start.getMinutes()) : '21:00'; patch({ startsAt: `${date}T${QUICK_SCHEDULE ? preferred : saleTime(date, preferred, now) || '23:55'}` }); };
   const setTime = (time: string) => patch({ startsAt: `${(startOk ? localDateTime(start.getTime()) : localDateTime(now)).slice(0, 10)}T${time}` });
 
   async function upload(picked: File[]) {
@@ -726,7 +729,10 @@ export function WizardPage() {
       <section className="space-y-3" data-field="startsAt"><Label hint="· 필수">판매 일정</Label>
         <div className="flex gap-4">
           <label className="relative flex h-12 min-w-0 flex-[1.6] items-center justify-between border-b border-line"><span className="text-headline">{startOk ? dateLabel(d.startsAt) : '날짜 선택'}</span><Calendar size={18} className="text-aux"/><input aria-label="판매 날짜" type="date" className="absolute inset-0 opacity-0" min={localDateTime(now).slice(0, 10)} max={localDateTime(now + 7 * 86_400_000).slice(0, 10)} value={startOk ? localDateTime(start.getTime()).slice(0, 10) : ''} onChange={e => setDate(e.target.value)}/></label>
-          <label className="relative flex h-12 min-w-0 flex-1 items-center justify-between border-b border-line"><span className="text-headline">{startOk ? hhmm(start.getHours(), start.getMinutes()) : '시간'}</span><ChevronDown size={18} className="text-aux"/>{QUICK_SCHEDULE ? <input aria-label="판매 시작 시각" type="time" step={60} className="absolute inset-0 opacity-0" value={startOk ? hhmm(start.getHours(), start.getMinutes()) : ''} onChange={e => e.target.value && setTime(e.target.value)}/> : <select aria-label="판매 시작 시각" className="absolute inset-0 opacity-0" value={startOk ? hhmm(start.getHours(), start.getMinutes()) : ''} onChange={e => setTime(e.target.value)}>{TIME_SLOTS.map(t => <option key={t} disabled={startOk && new Date(`${localDateTime(start.getTime()).slice(0, 10)}T${t}`).getTime() <= now}>{t}</option>)}</select>}</label>
+          {QUICK_SCHEDULE ? <label className="relative flex h-12 min-w-0 flex-1 items-center justify-between border-b border-line"><span className="text-headline">{startOk ? hhmm(start.getHours(), start.getMinutes()) : '시간'}</span><ChevronDown size={18} className="text-aux"/><input aria-label="판매 시작 시각" type="time" step={60} className="absolute inset-0 opacity-0" value={startOk ? hhmm(start.getHours(), start.getMinutes()) : ''} onChange={e => e.target.value && setTime(e.target.value)}/></label> : <div className="grid min-w-0 flex-[1.8] grid-cols-2 gap-2">
+            <Selector presentation="adaptive" label="판매 시작 시" isLabelHidden value={hour} options={SALE_HOURS.map(value => ({ value, label: value + '시', disabled: !times.some(time => time.startsWith(value + ':')) }))} onChange={value => { const available = times.filter(time => time.startsWith(value + ':')); const preferred = value + ':' + minute; if (available.length) setTime(available.includes(preferred) ? preferred : available[0]); }}/>
+            <Selector presentation="adaptive" label="판매 시작 분" isLabelHidden value={minute} options={SALE_MINUTES.map(value => ({ value, label: value + '분', disabled: !times.includes(hour + ':' + value) }))} onChange={value => { if (times.includes(hour + ':' + value)) setTime(hour + ':' + value); }}/>
+          </div>}
         </div>
         {QUICK_SCHEDULE && <button type="button" className="w-full rounded-element border border-dashed border-line py-2.5 text-label font-bold text-aux" onClick={() => patch({ startsAt: localDateTime(Math.ceil((now + 5 * 60_000) / 60_000) * 60_000) })}>테스트: 5분 뒤 시작</button>}
         {startOk && <p className="flex items-center gap-2 rounded-element bg-soft px-4 py-3 text-body font-bold"><Timer size={16}/>{`${hhmm(start.getHours(), start.getMinutes())} 시작 – ${endLabel} 자동 종료 · 3시간 선착순 판매`}</p>}
