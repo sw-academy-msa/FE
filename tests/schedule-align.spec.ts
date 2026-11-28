@@ -31,6 +31,6 @@ test('home footer notice removed', async ({ page }, info) => {
   await signInDemo(page);
   await expect(page.getByText('미판매 새 상품만 판매합니다. 중고·전시·하자 상품은 제외돼요.')).toHaveCount(0);
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-  await page.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, img => img.decode().catch(() => {}))); });
+  await page.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images).filter(img => { const r = img.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map(img => img.decode().catch(() => {}))); });
   await page.screenshot({ path: path.join(process.env.ALIGN_SCREENSHOTS || info.outputDir, `4차_${info.project.name}_홈맨아래.png`) });
 });
