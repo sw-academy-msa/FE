@@ -16,10 +16,10 @@ test('목록 전체 카드가 상세 링크이고 버튼과 주문번호 없이 
   await expect(page.getByRole('button', { name: '판매자 문의 · 반품 문의', exact: true })).toBeVisible();
   await expect(page.getByText('운송장 번호', { exact: true })).toBeVisible();
 });
-test('밑줄 탭은 15px이고 상태별 필터와 빈 상태 및 요약 숨김이 동작한다', async ({ page }) => {
+test('밑줄 탭은 13px이고 상태별 필터와 빈 상태 및 요약 숨김이 동작한다', async ({ page }) => {
   const tabs = page.getByRole('group', { name: '주문 상태' });
   await expect(tabs.getByRole('button')).toHaveText(['전체', '배송준비', '배송중', '배송완료', '취소/환불']);
-  for (const tab of await tabs.getByRole('button').all()) { expect(await tab.evaluate(n => getComputedStyle(n).fontSize)).toBe('15px'); expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44); }
+  for (const tab of await tabs.getByRole('button').all()) { expect(await tab.evaluate(n => getComputedStyle(n).fontSize)).toBe('13px'); expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44); }
   for (const label of ['배송준비', '배송중', '배송완료']) { await tabs.getByRole('button', { name: label, exact: true }).click(); await expect(page.getByRole('link', { name: /주문 상세 보기$/ })).toHaveCount(1); }
   await tabs.getByRole('button', { name: '취소/환불', exact: true }).click(); await expect(page.getByText('주문 내역이 없어요', { exact: true })).toBeVisible();
   await editState(page, s => { s.orders.forEach((o: any) => { o.status = 'preparing'; }); }); await expect(page.getByText(/배송 중인 주문이/)).toHaveCount(0);

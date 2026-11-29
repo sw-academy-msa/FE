@@ -7,7 +7,7 @@ test('외부 네트워크 없이 로컬 이미지와 폰트 로드', async ({ pa
   await page.route('https://**/*', route => route.abort());
   await page.goto('/#/login');
   const fonts = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family); });
-  expect(fonts.some(f => f.includes('Noto Sans KR'))).toBe(true);
+  expect(fonts.some(f => f.includes('Pretendard'))).toBe(true); // 본문 글꼴을 Noto Sans KR에서 Pretendard로 바꿈(사용자 요청)
   await page.goto('/#/product/ecobag');
   const photo = page.getByRole('img', { name: '데일리 코튼 에코백', exact: true }).first();
   await expect(photo).toBeVisible();

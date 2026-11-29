@@ -45,7 +45,7 @@ function HeroCard({ product: p, index: i, count, now, left }: { product: Product
             <span className="absolute bottom-3.5 right-3.5 rounded-pill bg-overlay px-[11px] py-1.5 text-label font-semibold text-surface">{i + 1} / {count}</span>
           </div>
           <div className="space-y-4 px-4.5 pb-5 pt-4.5">
-            <div className="space-y-2"><p className="text-[26px] font-black tracking-[-.6px]">{money(p.price)}</p><p className="text-subhead font-medium tracking-[-.4px] text-muted">{p.name}</p></div>
+            <div className="space-y-2"><p className="text-[23px] font-black tracking-[-.6px]">{money(p.price)}</p><p className="text-subhead font-medium tracking-[-.4px] text-muted">{p.name}</p></div>
             <div className="flex items-center justify-between text-body font-medium text-muted">
               <p className="flex items-center gap-[7px]">마감까지<span className={`text-title-sm font-bold tabular-nums ${urgent ? 'text-urgent' : 'text-text'}`}><RollingText text={clockLeft(p.endsAt - now)}/></span></p>
               <p className="flex items-center gap-[7px]">남은 수량<span className="text-title-sm font-bold text-text"><RollingText text={`${l}개`}/></span></p>
