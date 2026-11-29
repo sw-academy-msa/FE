@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Timer, Camera, ChevronDown, Info, Bell, ExternalLink, Clock3, Plus, Minus, Truck, CheckCircle2, ChevronRight, PackageCheck, Calendar } from 'lucide-react';
 import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
-import { clockLeft, StickyHeader, ringBell, RollingText, useFromTab, LiveStatus, Badge, BottomSheet, Button, Chip, CopyButton, DeliveryProgress, Empty, ErrorBox, Field, Header, InfoRow, Modal, Note, ORDER_LABELS, ProductCard, ProductImage, ProductSummary, useLeaveGuard, useToast } from '../components/ui';
+import { clockLeft, StickyHeader, TabTitle, ringBell, RollingText, useFromTab, LiveStatus, Badge, BottomSheet, Button, Chip, CopyButton, DeliveryProgress, Empty, ErrorBox, Field, Header, InfoRow, Modal, Note, ORDER_LABELS, ProductCard, ProductImage, ProductSummary, useLeaveGuard, useToast } from '../components/ui';
 import { CATEGORIES, categoryGroup, activeUser, purchaseBlock, PURCHASE_BLOCK_TEXT, available, stockLeft, stockTotal, beginPayment, DomainError, formatPhone, money, nowOf, orderNo, reserve, resolvePayment, saleState, uid } from '../domain';
 import type { Address, Hold, Product, Order } from '../domain';
 import { atomic, getState, mutate, useStore } from '../store';
@@ -75,7 +75,7 @@ export function HomePage() {
   };
   useListTracking(query ? 'search_results' : 'home_new', query ? '검색 결과' : '새로 올라온 상품', query, products); // 회원제·쿠폰 플래그와 분석 동의가 있을 때만 보낸다
   const pushOn = useBackgroundPush(signedIn(s)); // 아이콘을 채우면 이 기기의 백그라운드 알림이 켜진 상태(기준은 알림 설정 화면과 같다)
-  return <div className="space-y-4">
+  return <div className="home-page space-y-4">
     <StickyHeader className="home-header">
       <div className="flex items-center gap-2.5 pb-1 pt-1.5"><h1 className="shrink-0 text-text"><span className="sr-only">STOCKDROP</span><BrandLogo width={96}/></h1><label className="search-pill flex h-12 min-w-0 flex-1 items-center rounded-pill border border-border bg-surface pl-4.5 pr-0.5"><CompositionInput aria-label="상품 검색" value={query} onValueChange={value => setParam('q', value)} placeholder="상품 검색" className="min-w-0 flex-1 bg-transparent text-callout outline-none placeholder:text-muted"/><span className="grid h-11 w-11 shrink-0 place-items-center"><Icon name="Search" size={22}/></span></label><div className="search-pill flex h-12 shrink-0 items-center rounded-pill border border-border bg-surface px-0.5"><button type="button" aria-label={`백그라운드 알림 ${pushOn ? '켜짐' : '꺼짐'}`} data-push={pushOn ? 'on' : 'off'} onClick={() => toast(pushOn ? '백그라운드 알림이 켜져 있습니다.' : '백그라운드 알림이 꺼져 있습니다. 마이 > 알림 설정에서 켤 수 있어요.')} className={`press grid h-11 w-11 place-items-center ${pushOn ? 'text-ink' : 'text-text'}`}><Bell size={23} strokeWidth={1.7} fill={pushOn ? 'currentColor' : 'none'} aria-hidden/></button><button type="button" aria-label="알림 목록" onClick={openInbox} className="press relative grid h-11 w-11 place-items-center"><Icon name="List" size={24}/>{unread > 0 && <span aria-label={`안 읽은 알림 ${unread}개`} className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red ring-2 ring-surface"/>}</button></div></div>
       <div role="group" aria-label="판매 상태" className="-mx-4 mt-0.5 flex justify-between border-b border-line px-5">{SALE_STATES.map(f => <button key={f} aria-pressed={filter === f} onClick={() => setParam('state', f)} className={`h-11 border-b-2 text-callout ${filter === f ? 'border-ink font-extrabold text-text' : 'border-transparent font-medium text-muted'}`}>{f}</button>)}</div>
@@ -364,7 +364,7 @@ export function OrdersPage() {
   const cardClass = 'press block min-h-11 rounded-card outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink';
   // 시안 최종 색 · 주문 목록: 큰 제목(탭으로 왔을 때), 밑줄 탭, 테두리 카드(상태 점·주문일, 사진 76·이름·옵션·금액)
   const dot = (status: Order['status']) => ['shipping', 'delivered'].includes(status) ? 'text-green' : ['cancelled', 'refunded'].includes(status) ? 'text-muted' : 'text-ink';
-  return <><StickyHeader className="mb-5 pb-0">{fromTab ? <h1 className="pb-3.5 pt-2.5 text-[23px] font-black tracking-[-.6px]">주문 / 배송</h1> : <Header title="주문 / 배송" bare sticky={false}/>}
+  return <><StickyHeader className="mb-5 pb-0">{fromTab ? <TabTitle>주문 / 배송</TabTitle> : <Header title="주문 / 배송" bare sticky={false}/>}
     <div role="group" aria-label="주문 상태" className="-mx-4 flex border-b border-line px-5">{tabs.map(t => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)} className={`h-12 min-w-0 flex-1 whitespace-nowrap border-b-2 text-subhead ${tab === t ? 'border-ink font-extrabold text-text' : 'border-transparent font-medium text-muted'}`}>{t}</button>)}</div>
     </StickyHeader>
     {shippingCount > 0 && <div className="mb-3 flex items-center gap-3 rounded-inner bg-info-soft p-3.5 text-ink"><Truck aria-hidden className="h-5 w-5 shrink-0"/><p className="text-body font-bold">배송 중인 주문이 {shippingCount}건 있어요</p></div>}
