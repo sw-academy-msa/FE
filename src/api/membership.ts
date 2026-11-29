@@ -48,6 +48,9 @@ export function membershipView(m: MembershipDto, billing?: MembershipBillingDto 
     if (m.state === 'CANCEL_SCHEDULED' || m.cancelRequested || !m.autoRenew) return 'cancelScheduled';
     return 'active';
   }
-  if (m.state === 'PENDING' || billing?.state === 'PENDING' || (billing && !billing.billingRegistrationRequired && billing.state === 'ACTIVE')) return 'pending';
+  // Account PENDING은 자격 반영 대기이므로 유지하고, 미제출 카드 여부는 Payment가 명시할 때만 바꾼다.
+  if (m.state === 'PENDING') return 'pending';
+  if (billing?.state === 'PENDING') return billing.billingRegistrationRequired === true ? 'none' : 'pending';
+  if (billing && !billing.billingRegistrationRequired && billing.state === 'ACTIVE') return 'pending';
   return 'none';
 }

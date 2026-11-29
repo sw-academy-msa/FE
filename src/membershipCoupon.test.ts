@@ -45,6 +45,11 @@ describe('멤버십 화면 상태', () => {
   it('자격이 없으면 금융 상태로 가입 확인 중과 비회원을 나눈다', () => {
     const billing = { subscriptionId: 's', state: 'PENDING', autoRenew: true, periodStart: null, periodEnd: null, entitlementUntil: null, nextChargeAt: null, amount: 4900, currency: 'KRW', version: 1, billingRegistrationRequired: false };
     expect(membershipView(base, billing)).toBe('pending');
+    expect(membershipView(base, { ...billing, billingRegistrationRequired: true })).toBe('none');
+    expect(membershipView({ ...base, state: 'PENDING' }, { ...billing, billingRegistrationRequired: true })).toBe('pending');
+    expect(membershipView({ ...base, state: 'PENDING' }, null)).toBe('pending');
+    expect(membershipView(base, { ...billing, billingRegistrationRequired: undefined } as unknown as typeof billing)).toBe('pending');
+    expect(membershipView({ ...base, state: 'GRACE', active: true, autoRenew: true }, { ...billing, billingRegistrationRequired: true })).toBe('grace');
     expect(membershipView(base, null)).toBe('none');
     expect(membershipView({ ...base, state: 'EXPIRED' }, { ...billing, state: 'EXPIRED', billingRegistrationRequired: true })).toBe('none');
   });
