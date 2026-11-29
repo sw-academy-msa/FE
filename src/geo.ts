@@ -6,7 +6,7 @@ import { USE_MOCK } from './config';
 
 export interface PickedAddress { postalCode: string; roadAddress: string; jibunAddress: string }
 interface Coord2AddressItem { road_address: { address_name: string; zone_no: string } | null; address: { address_name: string } | null }
-declare global { interface Window { kakao?: { maps: { load: (cb: () => void) => void; services: { Status: { OK: string }; Geocoder: new () => { coord2Address: (lng: number, lat: number, cb: (r: Coord2AddressItem[], status: string) => void) => void } } } } } }
+declare global { interface Window { kakao?: { maps: { load: (cb: () => void) => void; services: { Status: { OK: string }; Geocoder: new () => { coord2Address: (lng: number, lat: number, cb: (r: Coord2AddressItem[], status: string) => void) => void; addressSearch: (query: string, cb: (r: Coord2AddressItem[], status: string) => void) => void } } } } } }
 
 /** mock 모드 고정 좌표(서울시청)와 그 주소 */
 export const MOCK_COORD = { latitude: 37.5663, longitude: 126.9779 };
@@ -17,6 +17,14 @@ export function toPicked(items: Coord2AddressItem[]): PickedAddress | null {
   const it = items[0]; if (!it || (!it.road_address && !it.address)) return null;
   const jibun = it.address?.address_name ?? '';
   return { postalCode: it.road_address?.zone_no ?? '', roadAddress: it.road_address?.address_name || jibun, jibunAddress: jibun };
+}
+const NO_POSTAL = '현재 위치의 우편번호를 찾지 못했어요. 주소 검색을 이용해 주세요.';
+/** 좌표 → 주소에 우편번호가 없으면(위치가 건물 밖으로 잡혀 지번만 온 경우 등) 그 주소를 주소 검색해 우편번호·도로명을 채운다 */
+export async function withPostalCode(picked: PickedAddress, search: (query: string) => Promise<Coord2AddressItem[]>): Promise<PickedAddress> {
+  if (picked.postalCode) return picked;
+  const found = toPicked(await search(picked.roadAddress).catch(() => []));
+  if (!found?.postalCode) throw new Error(NO_POSTAL);
+  return { ...found, jibunAddress: picked.jibunAddress || found.jibunAddress };
 }
 /** GeolocationPositionError.code → 안내 문구 */
 export function geoErrorMessage(code: number) {
@@ -50,5 +58,5 @@ export async function currentAddress(): Promise<PickedAddress> {
   const items = await new Promise<Coord2AddressItem[]>((resolve, reject) => new kakao.maps.services.Geocoder().coord2Address(longitude, latitude, (r, status) => status === kakao.maps.services.Status.OK ? resolve(r) : reject(new Error('현재 위치의 주소를 찾지 못했어요. 주소 검색을 이용해 주세요.'))));
   const picked = toPicked(items);
   if (!picked) throw new Error('현재 위치의 주소를 찾지 못했어요. 주소 검색을 이용해 주세요.');
-  return picked;
+  return withPostalCode(picked, query => new Promise(resolve => new kakao.maps.services.Geocoder().addressSearch(query, (r, status) => resolve(status === kakao.maps.services.Status.OK ? r : []))));
 }
