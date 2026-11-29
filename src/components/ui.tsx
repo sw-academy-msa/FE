@@ -105,6 +105,7 @@ export function StickyHeader({ children, className = '' }: { children: ReactNode
   }, []);
   return <header ref={ref} className={`page-header ${className}`}>{children}</header>;
 }
+export function TabTitle({ children }: { children: ReactNode }) { return <h1 className="pb-3.5 pt-2.5 text-[23px] font-black tracking-[-.6px]">{children}</h1>; }
 export function Header({ title, subtitle, back = true, action, bare = false, backTo, onBack, sticky = true }: { title: string; subtitle?: string; back?: boolean; action?: ReactNode; bare?: boolean; backTo?: string; onBack?: () => void; sticky?: boolean }) {
   const navigate = useNavigate();
   const Root = sticky ? StickyHeader : 'header';

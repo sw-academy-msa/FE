@@ -15,7 +15,7 @@ import type { Order, Product, SellerSettings } from '../domain';
 import { atomic, mutate, useStore } from '../store';
 import { endSession } from '../auth';
 import { addBusinessDays, dateTime, kstDay, kstShort, kstSlot, openDay, useClock } from '../hooks';
-import { Badge, Button, clockLeft, CopyButton, copyText, Toggle, Empty, ErrorBox, Field, Header, StickyHeader, InfoRow, LiveStatus, MenuRow, Modal, Note, ORDER_LABELS, ProductImage, ProductSummary, Unavailable, useLeaveGuard, useToast } from '../components/ui';
+import { Badge, Button, clockLeft, CopyButton, copyText, Toggle, Empty, ErrorBox, Field, Header, StickyHeader, TabTitle, InfoRow, LiveStatus, MenuRow, Modal, Note, ORDER_LABELS, ProductImage, ProductSummary, Unavailable, useLeaveGuard, useToast } from '../components/ui';
 import { PdfField } from '../components/PdfField';
 import { AddressBookFormPage, AddressBookPage } from './sellerAddresses';
 import { SalesRestrictionBanner } from './sellerReview';
@@ -541,7 +541,7 @@ export function SellerMyPage() {
   if (!user.seller) return <Unavailable/>;
   return (
     <div className="space-y-4">
-      <StickyHeader className="pt-3"><h1 className="text-heading font-extrabold tracking-[-.4px]">마이페이지</h1></StickyHeader>
+      <StickyHeader className="pb-0"><TabTitle>마이페이지</TabTitle></StickyHeader>
       <Link to="/seller/settings/account" aria-label="계정 설정" className="press flex items-center gap-4 pb-1 pt-4">
         <div className="grid h-15 w-15 shrink-0 place-items-center rounded-card bg-ink text-title-lg font-extrabold text-white">{d.initial}</div>
         <div className="min-w-0 flex-1 space-y-1">
