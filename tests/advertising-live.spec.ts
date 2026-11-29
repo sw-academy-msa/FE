@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import path from 'node:path';
 /** 실제 API 모드의 로컬 HTTP fixture이며 토스와 운영 API로 요청을 보내지 않는다. */
 test.skip(process.env.STOCKDROP_REAL_TEST !== 'true', '실제 API 모드 로컬 서버 전용');
 const PAYMENT = '97acde7b-6b2f-4cc5-86d7-815ca6dd7295', APPLICATION = 'aaacde7b-6b2f-4cc5-86d7-815ca6dd7295';
@@ -66,6 +67,10 @@ test('테스트 위젯으로 결제하고 자동 심사 접수한다', async ({ 
   const state = await serve(page, { widget: true }); await login(page);
   await page.goto(`/#/seller/advertising/checkout/p1/${APPLICATION}`);
   await expect(page.getByText('합성 테스트 결제 수단')).toBeVisible();
+  await expect(page.getByRole('button', { name: '결제 중단 요청', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' })).toBeEnabled();
+  await expect(page.getByRole('link', { name: '판매 상품으로', exact: true })).toBeVisible();
+  if (process.env.SIXTH_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.SIXTH_SCREENSHOTS, '6차_광고결제_중단버튼삭제.png'), fullPage: true });
   await page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' }).click();
   await expect(page).toHaveURL(/#\/seller\/published\/p1$/); expect(state.complete).toHaveLength(1);
 });
@@ -75,6 +80,14 @@ test('결제창 닫기는 중단 의도 뒤 서버 실패 상태를 확인한다
   await page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' }).click();
   await expect(page.getByRole('status').first()).toContainText('광고 결제가 완료되지 않았어요');
   expect(state.abandoned).toBe(1); expect(state.complete).toHaveLength(0);
+  await page.getByRole('button', { name: '다시 확인', exact: true }).click();
+  await expect(page.getByRole('status').first()).toContainText('광고 결제가 완료되지 않았어요');
+  await expect(page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' })).toHaveCount(0);
+  if (process.env.SIXTH_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.SIXTH_SCREENSHOTS, '6차_광고결제_결제창닫힘.png'), fullPage: true });
+  await page.getByRole('link', { name: '판매 상품으로', exact: true }).click();
+  await expect(page).toHaveURL(/#\/seller\/products$/);
+  await page.getByRole('link', { name: '광고 합성 상품 이어서 등록' }).click();
+  await expect(page).toHaveURL(/#\/seller\/new\?edit=p1$/);
 });
 test('승인 접수 지연을 같은 멱등 키로 재시도한다', async ({ page }) => {
   const state = await serve(page, { rejectCompletionOnce: true }); await login(page);
@@ -89,4 +102,19 @@ test('운영자 상세는 결제 배지와 수동 광고 쿠폰 안내를 표시
   await page.goto('/#/admin/products/p1');
   await expect(page.getByText('광고 결제 완료', { exact: true })).toBeVisible();
   await expect(page.getByText('광고 쿠폰 만들기:', { exact: false })).toBeVisible();
+});
+
+test('결제 전 판매 상품으로 나가도 중단하지 않고 결제를 이어간다', async ({ page }) => {
+  const state = await serve(page); await login(page);
+  await page.goto(`/#/seller/advertising/checkout/p1/${APPLICATION}`);
+  await expect(page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' })).toBeEnabled();
+  await page.getByRole('link', { name: '판매 상품으로', exact: true }).click();
+  await expect(page).toHaveURL(/#\/seller\/products$/);
+  expect(state.abandoned).toBe(0);
+  await page.getByRole('link', { name: '광고 합성 상품 이어서 등록' }).click();
+  await expect(page).toHaveURL(new RegExp(`#/seller/advertising/checkout/p1/${APPLICATION}$`));
+  await expect(page.getByRole('button', { name: '결제 중단 요청', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' }).click();
+  await expect(page).toHaveURL(/#\/seller\/published\/p1$/);
+  expect(state.complete).toHaveLength(1); expect(state.abandoned).toBe(0);
 });

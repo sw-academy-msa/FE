@@ -104,7 +104,7 @@ function AdvertisingPaymentView() {
     <p className="text-footnote text-meta">테스트 결제예요. 결제가 확인되면 서버가 자동으로 판매 심사를 접수해요. 최초 심사 반려 시 광고비를 전액 취소해요.</p>
     {error && <ErrorBox message={error}/>}
     <div id="advertising-methods"/><div id="advertising-agreement"/>
-    {checkout && <><Button className="w-full" disabled={!ready || busy} onClick={async () => { if (!pay.current) return; setBusy(true); try { await pay.current(); } catch { await cancel(); } finally { setBusy(false); } }}>광고비 {money(checkout.amount)} 결제하고 심사 요청</Button><Button className="w-full" disabled={busy} onClick={cancel}>결제 중단 요청</Button></>}
+    {checkout && <><Button className="w-full" disabled={!ready || busy} onClick={async () => { if (!pay.current) return; setBusy(true); try { await pay.current(); } catch { await cancel(); } finally { setBusy(false); } }}>광고비 {money(checkout.amount)} 결제하고 심사 요청</Button></>}
     {!checkout && <Button className="w-full" onClick={() => setAttempt(x => x + 1)}>다시 확인</Button>}
     <Button className="w-full" to="/seller/products">판매 상품으로</Button></div>;
 }
