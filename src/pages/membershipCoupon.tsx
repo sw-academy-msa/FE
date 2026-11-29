@@ -40,17 +40,19 @@ const ymdhm = (iso: string | null | undefined) => { if (!iso || !Number.isFinite
 /* ── 멤버십 상태(화면 사이 공유, 계정별 1회 조회) ── */
 interface MembershipSnap { account?: string; status: 'idle' | 'loading' | 'ready' | 'failed'; membership?: MembershipDto; billing?: MembershipBillingDto | null; error: string }
 let snap: MembershipSnap = { status: 'idle', error: '' };
+let membershipLoad = 0;
 const listeners = new Set<() => void>();
 const setSnap = (patch: Partial<MembershipSnap>) => { snap = { ...snap, ...patch }; listeners.forEach(l => l()); };
 async function loadMembership(account: string, force = false) {
   if (!force && snap.account === account && (snap.status === 'loading' || snap.status === 'ready')) return;
+  const load = ++membershipLoad;
   setSnap({ account, status: 'loading', error: '', ...(snap.account === account ? {} : { membership: undefined, billing: undefined }) });
   try {
     const membership = await getMembership();
     // 자격이 없을 때만 금융 상태를 본다(가입 확인 중 판단). 실패해도 비회원 카드로 보여 준다
     const billing = membership.active ? null : await getMembershipBilling().catch(() => null);
-    if (snap.account === account) setSnap({ status: 'ready', membership, billing });
-  } catch (e) { if (snap.account === account) setSnap({ status: 'failed', error: errorMessage(e) }); }
+    if (snap.account === account && load === membershipLoad) setSnap({ status: 'ready', membership, billing });
+  } catch (e) { if (snap.account === account && load === membershipLoad) setSnap({ status: 'failed', error: errorMessage(e) }); }
 }
 /** 로그인한 구매자(운영자 제외)의 계정 ID */
 function useBuyerAccount() {
@@ -97,7 +99,7 @@ export function MembershipCouponSection({ page = false, coupons = true }: { page
   if (!ms.account) return null;
   // 관리 시트를 비회원이 열면(알림 등) 가입 시트로
   const shown: Sheet = sheet === 'manage' && ms.view === 'none' ? 'join' : sheet;
-  const close = () => setSheet('');
+  const close = () => { setSheet(''); ms.reload(); };
   const list = first.data ?? [];
   const usable = list.filter(c => c.status === 'ISSUED');
   const soon = usable.filter(c => expiringSoon(c.validUntil)).length;
@@ -108,7 +110,7 @@ export function MembershipCouponSection({ page = false, coupons = true }: { page
     {(!page && coupons) && <RowButton label="내 쿠폰" right={couponRight} onClick={() => { setCouponTab('AVAILABLE'); setSheet('coupons'); }}/>}
     {shown === 'join' && <MembershipJoinSheet purpose="join" onClose={close}/>}
     {shown === 'card' && <MembershipJoinSheet purpose="card" onClose={close}/>}
-    {shown === 'result' && result && <BillingResultSheet result={result} ms={ms} onClose={() => { setResult(undefined); close(); }} onRetry={() => { setSheet(result.purpose === 'card' ? 'card' : 'join'); setResult(undefined); }} onCoupons={() => { setResult(undefined); setCouponTab('AVAILABLE'); setSheet('coupons'); }}/>}
+    {shown === 'result' && result && <BillingResultSheet result={result} ms={ms} onClose={() => { setResult(undefined); close(); }} onRetry={() => { ms.reload(); setSheet(result.purpose === 'card' ? 'card' : 'join'); setResult(undefined); }} onCoupons={() => { setResult(undefined); setCouponTab('AVAILABLE'); setSheet('coupons'); }}/>}
     {shown === 'manage' && ms.membership && <MembershipManageSheet ms={ms} onClose={close}/>}
     {shown === 'manage' && !ms.membership && <Modal title="멤버십 관리" onClose={close}><LiveStatus state={{ loading: ms.loading, error: ms.error, reload: ms.reload }}/></Modal>}
     {shown === 'coupons' && <MyCouponsSheet initialTab={couponTab} onClose={() => { close(); first.reload(); }}/>}
@@ -144,16 +146,31 @@ function MembershipCard({ ms, onJoin, onManage, onCard }: { ms: ReturnType<typeo
 
 /** 15 가입 시트(유예 중 카드 다시 등록도 같은 흐름): 요금과 약관 버전은 서버 configuration, 약관 본문은 FE 고정 문구(같은 버전만) */
 function MembershipJoinSheet({ purpose, onClose }: { purpose: BillingPurpose; onClose: () => void }) {
+  const account = useBuyerAccount();
   const config = useApi(signal => getMembershipConfiguration(signal), []);
   const [agreed, setAgreed] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const attempt = useRef(0);
+  useEffect(() => {
+    const returned = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      attempt.current++;
+      setBusy(false); setError('카드 등록이 완료되지 않았어요. 다시 시도해 주세요.');
+      clearPendingBilling();
+      if (account) void loadMembership(account, true);
+    };
+    window.addEventListener('pageshow', returned);
+    return () => { window.removeEventListener('pageshow', returned); };
+  }, [account]);
   async function start() {
     if (!config.data) return;
+    const current = ++attempt.current;
     setBusy(true); setError('');
     try {
       // 카드 다시 등록은 결과 판단(새 카드도 거절됐는지)에 쓰려고 지금 금융 상태 버전을 적어 둔다
       const billingVersion = purpose === 'card' ? (await getMembershipBilling().catch(() => null))?.version : undefined;
       await startBillingAuth(purpose, config.data, billingVersion); // 토스 카드 인증 창으로 이동한다
-    } catch (e) { setError(membershipError(e, '카드 등록을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.')); setBusy(false); }
+    } catch (e) { if (current === attempt.current) setError(membershipError(e, '카드 등록을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.')); }
+    finally { if (current === attempt.current) setBusy(false); }
   }
   const terms = membershipTermsFor(config.data?.termsVersion);
   return <Modal title={purpose === 'card' ? '카드 다시 등록' : 'STOCKDROP 멤버십'} onClose={onClose}><div className="space-y-4">
@@ -397,7 +414,7 @@ function BillingResultSheet({ result, ms, onClose, onRetry, onCoupons }: { resul
   const [phase, setPhase] = useState<Phase>(result.ok ? 'checking' : 'rejected');
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (!result.ok) return;
+    if (!result.ok) { ms.reload(); return; }
     let stop = false;
     (async () => {
       setPhase('checking');
