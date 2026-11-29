@@ -93,7 +93,7 @@ test('상품을 검색해 고른 캠페인은 PRODUCT 정의와 링크만 제공
   await form.getByRole('textbox', { name: '예산' }).fill('10');
   await form.getByRole('button', { name: '만들기', exact: true }).click();
   await page.getByRole('button', { name: /PRODUCT_LINK/ }).click();
-  const link = 'https://stockdrop-app.vercel.app/#/product/10000000-0000-4000-8000-000000000001?campaign=PRODUCT_LINK';
+  const link = 'https://stockdrop.cloud/#/product/10000000-0000-4000-8000-000000000001?campaign=PRODUCT_LINK';
   await expect(page.getByText(link, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '알림 보내기', exact: true })).toHaveCount(0);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
