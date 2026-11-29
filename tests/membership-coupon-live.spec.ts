@@ -16,7 +16,7 @@ test.use({ viewport: { width: 402, height: 874 } });
 const iso = (ms: number) => new Date(ms).toISOString();
 const NOW_MS = () => Date.now();
 /** 토스 SDK v2 대역: requestBillingAuth가 서버가 준 귀환 주소로 이동한다(where: 쿼리를 해시 안 또는 해시 앞에) */
-const tossSdk = (page: Page, mode: 'hash' | 'search' | 'fail') => page.route('https://js.tosspayments.com/v2/standard', route => route.fulfill({ contentType: 'application/javascript', body: `window.TossPayments = function (clientKey) { return { payment: function (o) { return { requestBillingAuth: function (r) { var mode = '${mode}'; if (mode === 'fail') { location.href = r.failUrl + '?code=PAY_PROCESS_CANCELED&message=x'; } else if (mode === 'hash') { location.href = r.successUrl + '?customerKey=' + o.customerKey + '&authKey=ak_hash'; } else { var u = new URL(r.successUrl); location.href = u.origin + '/?customerKey=' + o.customerKey + '&authKey=ak_search' + u.hash; } return new Promise(function () {}); } }; } }; };` }));
+const tossSdk = async (page: Page, mode: 'hash' | 'search' | 'fail' | 'reject') => { await page.evaluate(() => { delete (window as any).TossPayments; }); await page.route('https://js.tosspayments.com/v2/standard', route => route.fulfill({ contentType: 'application/javascript', body: `window.TossPayments = function (clientKey) { return { payment: function (o) { return { requestBillingAuth: function (r) { var mode = '${mode}'; if (mode === 'fail' || mode === 'reject') { location.href = r.failUrl + (mode === 'fail' ? '?code=PAY_PROCESS_CANCELED' : '?code=PAY_PROCESS_ABORTED') + '&message=' + encodeURIComponent('카드 인증을 완료하지 못했어요.'); } else if (mode === 'hash') { location.href = r.successUrl + '?customerKey=' + o.customerKey + '&authKey=ak_hash'; } else { var u = new URL(r.successUrl); location.href = u.origin + '/?customerKey=' + o.customerKey + '&authKey=ak_search' + u.hash; } return new Promise(function () {}); } }; } }; };` })); };
 const ACC = '6f1d2c3b-4a59-4e8f-9a0b-1c2d3e4f5a6b';
 const P1 = '0b9e4b1a-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 const C1 = '11111111-2222-4333-8444-555555555555', C2 = '21111111-2222-4333-8444-555555555555', C3 = '31111111-2222-4333-8444-555555555555';
@@ -46,7 +46,7 @@ async function serve(page: Page, sv: Server) {
     else if (path.endsWith('/ai/analytics/identity')) { if (!sv.consent) { await route.fulfill({ status: 404, json: { code: 'PERSONALIZATION_NOT_FOUND', message: '없음' } }); return; } data = { analyticsId: '7a7a7a7a-1b1b-4c4c-8d8d-9e9e9e9e9e9e', consentedAt: iso(0) }; }
     else if (path.endsWith('/ai/events') && method === 'POST') { sv.aiEvents.push(...(body().events as Server['aiEvents'])); status = 202; data = null; }
     else if (path.endsWith('/accounts/me/membership/cancellation') && method === 'DELETE') { sv.withdraws++; sv.membership = membership({ sourceVersion: 9 }); status = 202; data = { commandId: 'd0d0d0d0-1111-4222-8333-444444444444', status: 'PENDING', refreshRequired: true }; }
-    else if (path.endsWith('/payments/memberships/auth-sessions') && method === 'POST') { if (sv.sessionError) { await route.fulfill({ status: 409, json: { code: sv.sessionError, message: '충돌' } }); return; } sv.sessions.push({ key: route.request().headers()['idempotency-key'] ?? null, body: body() }); status = 201; data = { sessionId: '5e5e5e5e-1111-4222-8333-444444444444', customerKey: 'ck_test', clientKey: 'test_ck_x', expiresAt: iso(NOW_MS() + 600_000), successUrl: url.origin + '/#/membership/billing/success', failUrl: url.origin + '/#/membership/billing/fail' }; }
+    else if (path.endsWith('/payments/memberships/auth-sessions') && method === 'POST') { if (sv.sessionError) { await route.fulfill({ status: 409, json: { code: sv.sessionError, message: '충돌' } }); return; } sv.sessions.push({ key: route.request().headers()['idempotency-key'] ?? null, body: body() }); if (!(sv.membership as { active?: boolean }).active) sv.billing = { ...BILLING_NONE, subscriptionId: 's1', state: 'PENDING', autoRenew: true, billingRegistrationRequired: true }; status = 201; data = { sessionId: '5e5e5e5e-1111-4222-8333-' + String(sv.sessions.length).padStart(12, '0'), customerKey: 'ck_test', clientKey: 'test_ck_x', expiresAt: iso(NOW_MS() + 600_000), successUrl: url.origin + '/#/membership/billing/success', failUrl: url.origin + '/#/membership/billing/fail' }; }
     else if (path.includes('/payments/memberships/auth-sessions/') && path.endsWith('/completion') && method === 'POST') { sv.completions.push({ key: route.request().headers()['idempotency-key'] ?? null, body: body(), url: page.url() }); sv.afterComplete?.(); status = 202; data = { subscriptionId: 's1', operationStatus: 'PENDING', refreshRequired: true }; }
     else if (path.endsWith('/accounts/me/membership/cancellation') && method === 'POST') { sv.cancels++; sv.membership = membership({ cancelRequested: true }); status = 202; data = { commandId: 'c0c0c0c0-1111-4222-8333-444444444444', status: 'ACCEPTED', refreshRequired: true }; }
     else if (path.endsWith('/accounts/me/membership')) data = sv.membership;
@@ -279,6 +279,11 @@ test('카드 등록 세션 충돌(409 MEMBERSHIP_CONFLICT)은 안내만', async 
   await page.getByRole('button', { name: '혜택 확인하고 가입하기' }).click();
   const sheet = page.getByRole('dialog'); await sheet.getByRole('checkbox').check(); await sheet.getByRole('button', { name: '동의하고 카드 등록하기' }).click();
   await expect(sheet.getByText(/다른 카드 등록이 진행 중이에요/)).toBeVisible();
+  await expect(sheet.getByRole('button', { name: '동의하고 카드 등록하기' })).toBeEnabled();
+  sv.sessionError = undefined; await tossSdk(page, 'fail');
+  await sheet.getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  await expect(page.getByRole('dialog').getByText('카드를 등록하지 못했어요')).toBeVisible();
+  expect(sv.sessions).toHaveLength(1);
 });
 
 test('로그인이 풀린 채 귀환하면 로그인 뒤 이어서 completion(키는 주소에 남기지 않음)', async ({ page }) => {
@@ -326,4 +331,111 @@ test('멤버십 화면에서도 쿠폰과 받기 딥링크는 같은 시트를 �
   await page.goto('/#/my/membership?claim=WELCOME_1000');
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog').getByText('웰컴 쿠폰', { exact: true })).toBeVisible();
+});
+
+
+const captureRetry = async (page: Page, name: string) => {
+  if (process.env.STOCKDROP_RETRY_CAPTURE) await page.screenshot({ path: `${process.env.STOCKDROP_RETRY_CAPTURE}/멤버십재시도_${name}.png`, fullPage: true });
+};
+
+for (const mode of ['fail', 'reject'] as const) test(`카드 ${mode} 뒤 PENDING 미제출 상태에서 즉시 재시도해 새 카드창을 연다`, async ({ page }, info) => {
+  const sv = server({ membership: NONE });
+  sv.afterComplete = () => { sv.membership = membership(); };
+  await serve(page, sv); await tossSdk(page, mode); await login(page, '/my/membership');
+  await page.getByRole('button', { name: '혜택 확인하고 가입하기' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  const fail = page.getByRole('dialog');
+  await expect(fail.getByText('카드를 등록하지 못했어요')).toBeVisible();
+  await expect(page.getByText('가입을 확인하고 있어요')).toHaveCount(0);
+  await expect(page.getByText(/카드 등록은 끝났어요/)).toHaveCount(0);
+  await captureRetry(page, `${info.project.name}_${mode}_실패`);
+  await tossSdk(page, 'hash');
+  await fail.getByRole('button', { name: '다시 시도하기' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await captureRetry(page, `${info.project.name}_${mode}_재시도`);
+  await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  await expect(page.getByRole('dialog').getByText('멤버십 가입 완료')).toBeVisible({ timeout: 20000 });
+  expect(sv.sessions).toHaveLength(2); expect(sv.completions).toHaveLength(1);
+  expect(sv.sessions[0].key).not.toBe(sv.sessions[1].key);
+  expect(sv.completions[0].url).not.toContain('authKey');
+});
+
+test('실패 시트를 닫으면 오래된 금융 상태를 다시 읽어 가입 배너를 보여 준다', async ({ page }) => {
+  const sv = server({ membership: NONE });
+  await serve(page, sv); await tossSdk(page, 'fail'); await login(page, '/my/membership');
+  await page.getByRole('button', { name: '혜택 확인하고 가입하기' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  await expect(page.getByRole('dialog').getByText('카드를 등록하지 못했어요')).toBeVisible();
+  let reads = 0;
+  page.on('request', r => { if (r.url().endsWith('/payments/memberships/me')) reads++; });
+  await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).last().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: /멤버십 가입/ })).toBeVisible();
+  await expect(page.getByText('가입을 확인하고 있어요')).toHaveCount(0);
+});
+
+test('GRACE 카드 취소 후 다시 시도는 카드 교체 목적을 유지한다', async ({ page }, info) => {
+  const sv = server({ membership: membership({ state: 'GRACE' }), billing: { ...BILLING_NONE, state: 'GRACE', autoRenew: true, version: 4 } });
+  sv.afterComplete = () => { sv.membership = membership(); };
+  await serve(page, sv); await tossSdk(page, 'fail'); await login(page, '/my/membership');
+  await page.getByRole('button', { name: '카드 다시 등록하기' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  await expect(page.getByRole('dialog').getByText('카드를 등록하지 못했어요')).toBeVisible();
+  await tossSdk(page, 'hash');
+  await page.getByRole('dialog').getByRole('button', { name: '다시 시도하기' }).click();
+  await expect(page.getByRole('dialog').getByText('등록하면 이번 기간 이용료를 새 카드로 바로 결제해요.')).toBeVisible();
+  await captureRetry(page, `${info.project.name}_카드교체`);
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  await expect(page.getByRole('dialog').getByText('카드를 다시 등록했어요')).toBeVisible({ timeout: 20000 });
+  expect(sv.sessions).toHaveLength(2);
+});
+
+test('카드창에서 브라우저 뒤로 가기로 돌아와도 새 등록을 시작할 수 있다', async ({ page }) => {
+  const sv = server({ membership: NONE }); await serve(page, sv);
+  await page.route('https://js.tosspayments.com/v2/standard', route => route.fulfill({ contentType: 'application/javascript', body: "window.TossPayments = () => ({ payment: () => ({ requestBillingAuth: () => { location.href='/card-fixture'; return new Promise(() => {}); } }) });" }));
+  await page.route('**/card-fixture', route => route.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><h1>카드 등록창</h1>' }));
+  await login(page, '/my/membership');
+  await page.getByRole('button', { name: '혜택 확인하고 가입하기' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  await expect(page.getByRole('heading', { name: '카드 등록창' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/my\/membership/);
+  if (!await page.getByRole('dialog').count()) await page.getByRole('button', { name: '혜택 확인하고 가입하기' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await expect(page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' })).toBeEnabled();
+  await tossSdk(page, 'fail');
+  await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  await expect(page.getByRole('dialog').getByText('카드를 등록하지 못했어요')).toBeVisible();
+  expect(sv.sessions).toHaveLength(2);
+});
+
+for (const purpose of ['join', 'card'] as const) test(`bfcache pageshow 복귀는 ${purpose} 카드창 busy를 해제한다`, async ({ page }) => {
+  const sv = server({ membership: purpose === 'card' ? membership({ state: 'GRACE' }) : NONE });
+  await serve(page, sv);
+  await page.route('https://js.tosspayments.com/v2/standard', route => route.fulfill({ contentType: 'application/javascript', body: 'window.TossPayments = () => ({ payment: () => ({ requestBillingAuth: () => new Promise(() => {}) }) });' }));
+  await login(page, '/my/membership');
+  await page.getByRole('button', { name: purpose === 'card' ? '카드 다시 등록하기' : '혜택 확인하고 가입하기' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
+  await expect(page.getByRole('button', { name: '카드 등록 창을 여는 중…' })).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' })).toBeEnabled();
+  await expect(page.getByText('카드 등록이 완료되지 않았어요. 다시 시도해 주세요.')).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('stockdrop:membership-billing'))).toBeNull();
+});
+
+test('미제출 표시가 없는 옛 서버와 금융 GET 실패는 기존 pending 판정을 유지한다', async ({ page }) => {
+  const sv = server({ membership: NONE, billing: { ...BILLING_NONE, state: 'PENDING', billingRegistrationRequired: false } });
+  await serve(page, sv); await login(page, '/my/membership');
+  await expect(page.getByText('가입을 확인하고 있어요')).toBeVisible();
+  sv.membership = { ...NONE, state: 'PENDING' };
+  await page.route('**/api/v1/payments/memberships/me', route => route.fulfill({ status: 503, json: { code: 'MEMBERSHIP_UNAVAILABLE' } }));
+  await page.reload();
+  await expect(page.getByText('가입을 확인하고 있어요')).toBeVisible();
 });

@@ -20,9 +20,14 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: Install isolated browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
       - name: Advertising fixture E2E
         run: npx playwright test tests/advertising-live.spec.ts tests/purchase-limit-live.spec.ts tests/temporary-soldout-live.spec.ts --project=chromium
         env:
           STOCKDROP_REAL_TEST: 'true'
           VITE_FEATURE_ADVERTISING: 'true'
+      - name: Membership fixture E2E (Chromium and WebKit)
+        run: npx playwright test tests/membership-coupon-live.spec.ts --project=chromium --project=webkit-mobile
+        env:
+          STOCKDROP_REAL_TEST: 'true'
+          VITE_FEATURE_MEMBERSHIP_COUPON: 'true'
