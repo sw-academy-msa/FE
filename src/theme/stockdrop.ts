@@ -68,22 +68,23 @@ export const stockdropPalette = {
 export type PaletteName = keyof typeof stockdropPalette;
 
 /** 글자 크기. 클래스 이름은 text-<이름>(예: text-body) */
+/** 사용자 요청으로 시안보다 한 단계 이상 작게(큰 글자일수록 더 줄임, 최소 11px). 입력칸은 아이폰 확대 방지로 16px 고정(styles.css) */
 export const stockdropType = {
   caption: '10px',
   footnote: '11px',
-  label: '12px',
+  label: '12px', // 이미 작은 글자(진행 내역·약관)는 줄이지 않음
   body: '13px', // 본문 기본(body 글자 크기)
-  callout: '14px',
-  subhead: '15px',
-  headline: '16px',
-  'title-sm': '17px',
-  title: '18px',
-  'title-lg': '20px',
-  heading: '22px',
-  'heading-lg': '24px',
-  'display-sm': '28px',
-  display: '32px',
-  'display-lg': '40px',
+  callout: '13px',
+  subhead: '13px',
+  headline: '14px',
+  'title-sm': '15px',
+  title: '16px',
+  'title-lg': '18px',
+  heading: '19px',
+  'heading-lg': '21px',
+  'display-sm': '25px',
+  display: '28px',
+  'display-lg': '35px',
 } as const;
 
 /** 모서리. inner, element, container는 Astryx 토큰(--radius-*)이고 나머지는 STOCKDROP 값. 클래스 이름은 rounded-<이름> */
@@ -161,11 +162,11 @@ export const SHEET_EXIT_MS = 240;
 /** 버튼 눌림: 100ms 동안 0.97배 */
 export const stockdropPress = { scale: '0.97', duration: '100ms' } as const;
 
-/** 버튼 높이(결정: 48 유지)와 글자(시안 Button 16 굵게) */
+/** 버튼 높이(결정: 48 유지)와 글자(headline 단계, 지금 14) */
 export const stockdropButton = { height: '48px', fontSize: stockdropType.headline } as const;
 
 /** 본문 글꼴. Astryx 부품과 화면 전체(body)가 같이 쓴다(--font-family-body) */
-const font = { family: 'Noto Sans KR', fallbacks: 'sans-serif' };
+const font = { family: 'Pretendard Variable', fallbacks: 'Pretendard, sans-serif' }; // 사용자 요청으로 Noto Sans KR → Pretendard(앱 안 public/fonts)
 
 export const stockdropTheme = defineTheme({
   name: 'stockdrop',

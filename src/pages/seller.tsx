@@ -533,7 +533,7 @@ function SellerMenu({ section, d }: { section: SellerSection; d: ReturnType<type
 export function SellerMySection({ section }: { section: SellerSection }) {
   const d = useSellerMy(); const meta = SELLER_SECTIONS[section];
   if (!d.user.seller) return <Unavailable/>;
-  return <div className="space-y-5"><Header title="마이페이지" backTo="/my" bare/><div className="-mt-3 flex items-center gap-3.5"><span className="grid h-12 w-12 place-items-center rounded-full bg-soft text-ink"><Icon name={meta.icon} size={24}/></span><h1 className="text-[26px] font-extrabold tracking-[-.8px]">{meta.title}</h1></div><div><SellerMenu section={section} d={d}/></div></div>;
+  return <div className="space-y-5"><Header title="마이페이지" backTo="/my" bare/><div className="-mt-3 flex items-center gap-3.5"><span className="grid h-12 w-12 place-items-center rounded-full bg-soft text-ink"><Icon name={meta.icon} size={24}/></span><h1 className="text-[23px] font-extrabold tracking-[-.8px]">{meta.title}</h1></div><div><SellerMenu section={section} d={d}/></div></div>;
 }
 /** 판매자 마이페이지 허브(시안 최종 색 · 마이페이지): 프로필, 수치 상자, 카드 네 개, 멤버십 배너 */
 export function SellerMyPage() {
@@ -545,7 +545,7 @@ export function SellerMyPage() {
       <Link to="/seller/settings/account" aria-label="계정 설정" className="press flex items-center gap-4 pb-1 pt-4">
         <div className="grid h-15 w-15 shrink-0 place-items-center rounded-card bg-ink text-title-lg font-extrabold text-white">{d.initial}</div>
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-1.5"><h2 className="text-[19px] font-extrabold">{d.displayName}</h2><BadgeCheck aria-label="승인 판매자" size={19} className="shrink-0 fill-ink text-white"/></div>
+          <div className="flex items-center gap-1.5"><h2 className="text-[17px] font-extrabold">{d.displayName}</h2><BadgeCheck aria-label="승인 판매자" size={19} className="shrink-0 fill-ink text-white"/></div>
           <p className="muted break-all text-body">{user.name} · {user.email}</p>
         </div>
         <Icon name="Caret" size={20} className="muted shrink-0"/>

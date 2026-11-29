@@ -121,12 +121,12 @@ function MembershipBanner({ ms, onJoin }: { ms: ReturnType<typeof useMembership>
   const state = view === 'active' ? '(이용 중)' : view === 'cancelScheduled' ? '(해지 예약)' : view === 'grace' ? '(결제 실패)' : view === 'pending' ? '(확인 중)' : '';
   const sub = ms.error && !m ? '멤버십 상태를 확인하지 못했어요. 눌러서 다시 확인해요' : !m ? '확인하고 있어요' : view === 'none' ? '가입 후 다양한 쿠폰 및 혜택을 누려보세요' : view === 'active' ? `다음 결제 ${md(m.periodEnd)}` : view === 'cancelScheduled' ? `${md(m.entitlementUntil)}까지 이용` : view === 'grace' ? '카드를 다시 등록해 주세요' : '가입을 확인하고 있어요';
   const go = () => { if (!m) { if (ms.error) ms.reload(); return; } if (view === 'none') onJoin(); else navigate('/my/membership'); };
-  return <button type="button" onClick={go} aria-busy={!m && !ms.error} className="press flex w-full items-center gap-3 rounded-card bg-soft p-4.5 text-left"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-surface text-ink"><Icon name="Star" size={24}/></span><span className="min-w-0 flex-1"><span className="block text-title-sm font-extrabold">STOCKDROP 멤버십{state}</span><span className={`mt-1 block text-label leading-[17px] ${view === 'grace' ? 'text-red' : 'text-muted'}`}>{sub}</span></span><Icon name="Caret" size={18} className="muted shrink-0"/></button>;
+  return <button type="button" onClick={go} aria-busy={!m && !ms.error} className="press flex w-full items-center gap-3 rounded-card bg-soft p-3 text-left"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-ink"><Icon name="Star" size={20}/></span><span className="min-w-0 flex-1"><span className="block text-subhead font-bold">STOCKDROP 멤버십{state}</span><span className={`block text-label leading-[17px] ${view === 'grace' ? 'text-red' : 'text-muted'}`}>{sub}</span></span><Icon name="Caret" size={18} className="muted shrink-0"/></button>;
 }
 
 /** 멤버십 화면(시안 2단계 · 마이 › STOCKDROP 멤버십): 지금 멤버십 카드(가입·관리·카드 다시 등록·해지 취소)와 내 쿠폰 */
 export function MembershipPage() {
-  return <div className="space-y-5"><Header title="마이페이지" backTo="/my" bare/><div className="-mt-3 flex items-center gap-3.5"><span className="grid h-12 w-12 place-items-center rounded-full bg-soft text-ink"><Icon name="Star" size={24}/></span><h1 className="text-[26px] font-extrabold tracking-[-.8px]">STOCKDROP 멤버십</h1></div><MembershipCouponSection page/></div>;
+  return <div className="space-y-5"><Header title="마이페이지" backTo="/my" bare/><div className="-mt-3 flex items-center gap-3.5"><span className="grid h-12 w-12 place-items-center rounded-full bg-soft text-ink"><Icon name="Star" size={24}/></span><h1 className="text-[23px] font-extrabold tracking-[-.8px]">STOCKDROP 멤버십</h1></div><MembershipCouponSection page/></div>;
 }
 
 function MembershipCard({ ms, onJoin, onManage, onCard }: { ms: ReturnType<typeof useMembership>; onJoin: () => void; onManage: () => void; onCard: () => void }) {
