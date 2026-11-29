@@ -15,6 +15,7 @@
 
 **앱 설정 → 플랫폼 → Web → 사이트 도메인**에 주소를 하나씩 추가한다. 등록하지 않은 주소에서는 SDK가 401로 실패한다.
 
+- `https://stockdrop.cloud` (운영 도메인)
 - `http://localhost:5173` (로컬 dev)
 - Vercel Preview·Production 주소 (예: `https://<프로젝트>-git-feat-api-integration-<팀>.vercel.app`)
 
