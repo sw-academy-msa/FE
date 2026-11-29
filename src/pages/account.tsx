@@ -34,7 +34,7 @@ function ProfileEditModal({ userId, name: initialName, phone: initialPhone, onCl
   const [name, setName] = useState(initialName), [phone, setPhone] = useState(initialPhone), [error, setError] = useState(''), [busy, setBusy] = useState(false); const toast = useToast();
   return <Modal title="내 정보 수정" onClose={onClose}><form className="space-y-4" onSubmit={async e => { e.preventDefault(); if (!name.trim()) { setError('이름을 입력해 주세요.'); return; } setBusy(true); setError(''); try { if (!USE_MOCK) await updateMyName(name.trim()); /* TODO(api-gap): 연락처 수정 API 없음 — 연락처는 이 기기에만 저장 */ mutate(s => { const u = s.users.find(u => u.id === userId); if (u) { u.name = name.trim(); u.phone = phone.trim(); } }); toast('정보를 수정했습니다.'); onClose(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}><Field label="이름" required><input aria-label="이름" className="field" value={name} onChange={e => setName(e.target.value)} required/></Field><Field label="연락처"><input aria-label="연락처" className="field" value={phone} onChange={e => setPhone(e.target.value)} type="tel"/></Field><p className="muted text-footnote">이메일은 변경할 수 없습니다.</p><ErrorBox message={error}/><Button type="submit" className="w-full" disabled={busy}>{busy ? '저장 중…' : '저장하기'}</Button></form></Modal>;
 }
-function PasswordChangeModal({ onClose }: { onClose: () => void }) {
+export function PasswordChangeModal({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState(''), [next, setNext] = useState(''), [confirm, setConfirm] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false); const toast = useToast();
   return <Modal title="비밀번호 변경" onClose={onClose}><form className="space-y-4" onSubmit={async e => { e.preventDefault(); if (next !== confirm) { setError('새 비밀번호가 일치하지 않습니다.'); return; } setBusy(true); setError(''); try { await changePassword(current, next); toast('비밀번호를 변경했습니다.'); onClose(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}><Field label="현재 비밀번호" required><input type="password" aria-label="현재 비밀번호" className="field" value={current} onChange={e => setCurrent(e.target.value)} required autoComplete="current-password"/></Field><Field label="새 비밀번호" required error={next ? passwordError(next) : undefined}><input type="password" aria-label="새 비밀번호" className="field" value={next} onChange={e => setNext(e.target.value)} required autoComplete="new-password" placeholder="영문, 숫자, 특수문자 8~64자"/></Field><PasswordRules value={next}/><Field label="새 비밀번호 확인" required><input type="password" aria-label="새 비밀번호 확인" className="field" value={confirm} onChange={e => setConfirm(e.target.value)} required autoComplete="new-password"/></Field>{confirm && confirm !== next && <p className="text-footnote text-red">비밀번호가 일치하지 않아요.</p>}<ErrorBox message={error}/><Button type="submit" className="w-full" disabled={busy || !current || !next || next !== confirm || !validPassword(next)}>{busy ? '변경 중…' : '변경하기'}</Button></form></Modal>;
 }
@@ -929,11 +929,6 @@ export function AddressManagePage() {
   return (
     <div className="space-y-0 pb-24">
       <Header title="배송지 관리" back={true}/>
-      {/* InfoBar — Figma: #FBFBFB bg, info icon, 12px text */}
-      <div className="-mx-4 mb-4 flex items-center gap-2 bg-infobar px-4 py-3">
-        <span className="text-footnote text-meta">ℹ</span>
-        <p className="text-label text-aux">주문 시 기본 배송지가 자동으로 선택돼요</p>
-      </div>
       <LiveStatus state={{ loading, error, reload }}/>
       {!loading && !error && addrs.length === 0 && <Empty title="등록된 배송지가 없어요" message="새 배송지를 추가해 주세요."/>}
       {defaultAddr && (

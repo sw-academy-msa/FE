@@ -133,7 +133,8 @@ export function createApiClient(initial: ClientConfig = {}) {
     // CSRF가 거절되면 한 번만 재시도(send가 토큰을 새로 받는다)
     if (res.status === 403 && o.csrf) { const err = await toError(res.clone()); check(); if (err.code === 'COMMON_CSRF_REJECTED') res = await send(method, path, o); }
     check();
-    if (res.status === 401 && o.auth !== false) {
+    // 현재 비밀번호가 틀린 401(AUTH_INVALID_CREDENTIALS)은 로그인 만료가 아니다. 재발급·로그아웃 없이 오류만 돌려준다
+    if (res.status === 401 && o.auth !== false && (await toError(res.clone())).code !== 'AUTH_INVALID_CREDENTIALS') {
       let renewed = false, rejected = true;
       try { await refresh(); renewed = true; } catch (e) { rejected = !(e instanceof ApiError) || (e.status > 0 && e.status < 500); }
       check();

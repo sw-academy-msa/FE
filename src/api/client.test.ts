@@ -199,6 +199,15 @@ describe('401 재발급·재시도', () => {
     expect(calls.map(c => path(c))).toEqual(['/v1/auth/csrf', '/v1/auth/login']);
     expect(onSessionExpired).not.toHaveBeenCalled();
   });
+
+  it('현재 비밀번호가 틀린 401은 재발급·로그아웃 없이 오류만 돌려준다', async () => {
+    const onSessionExpired = vi.fn();
+    const { client, calls } = setup(() => fail(401, 'AUTH_INVALID_CREDENTIALS', '현재 비밀번호가 올바르지 않습니다.'), { onSessionExpired });
+    client.setAccessToken('access-1');
+    await expect(client.put('/v1/accounts/me/password', { currentPassword: 'x', newPassword: 'y' })).rejects.toMatchObject({ status: 401, code: 'AUTH_INVALID_CREDENTIALS' });
+    expect(calls.map(c => path(c))).toEqual(['/v1/accounts/me/password']);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
 });
 
 describe('CSRF·mock·네트워크', () => {

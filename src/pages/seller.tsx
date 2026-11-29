@@ -5,7 +5,7 @@ import { SellerStatusTabs } from '../components/SellerStatusTabs';
 import { SellerMonthlySales } from '../components/SellerMonthlySales';
 import { mockSellerSettlement, salesGauge, sellerMonth } from '../sellerMetrics';
 import { LogoutButton, SETTINGS_HREF } from './auth';
-import { FaqList, SELLER_FAQ_ITEMS } from './account';
+import { FaqList, PasswordChangeModal, SELLER_FAQ_ITEMS } from './account';
 import { BankField } from '../components/BankField';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -581,7 +581,7 @@ function SellerSettingsFormPage() {
   const app = s.applications.find(a => a.userId === user.id && a.status === 'approved');
   const saving = useRef(false);
   const [addrTab, setAddrTab] = useState<'ship' | 'return'>('ship');
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false), [pwChange, setPwChange] = useState(false);
   const [sameAsShip, setSameAsShip] = useState(false), [defaultReturn, setDefaultReturn] = useState(false);
 
   // 실제 모드: 서버의 판매자 정보를 폼에 채운다(mock은 store 값 그대로)
@@ -832,7 +832,7 @@ function SellerSettingsFormPage() {
 
   // ── 계정 설정 (account) ─────────────────────────────────────
   if (section === 'account') return (
-    <form className="space-y-5" onSubmit={handleSubmit}>
+    <><form className="space-y-5" onSubmit={handleSubmit}>
       <Header title="계정 설정"/>
       {loadFail}
       <div className="flex items-start gap-4">
@@ -874,19 +874,19 @@ function SellerSettingsFormPage() {
           <svg className="muted" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="4" width="11" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.2"/><path d="M3 4V3a3 3 0 0 1 6 0v1" stroke="currentColor" strokeWidth="1.2"/></svg>
         </div>
       </div>
-      <div className="divider flex items-center justify-between py-4">
+      <button type="button" onClick={() => setPwChange(true)} className="divider flex w-full items-center justify-between py-4 text-left">
         <span className="text-subhead">비밀번호 변경</span>
         <div className="flex items-center gap-2">
           {USE_MOCK && <span className="muted text-label">마지막 변경 2026.08.12</span>}
           <ChevronRight size={16} className="muted"/>
         </div>
-      </div>
+      </button>
       <ErrorBox message={error}/>
       <div className="flex gap-4 justify-center pt-2 text-label">
         <LogoutButton/>
         <Link to="/seller/settings/withdraw" className="muted py-4 text-label underline underline-offset-4">계정 탈퇴</Link>
       </div>
-    </form>
+    </form>{pwChange && <PasswordChangeModal onClose={() => setPwChange(false)}/>}</>
   );
 
   // ── 회원 탈퇴 ───────────────────────────────────────────────
