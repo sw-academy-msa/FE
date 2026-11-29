@@ -76,7 +76,7 @@ function ItemRow({ title, badge, live, lines, open, onToggle, children }: { titl
 
 function CampaignItem({ campaign: c, onChanged }: { campaign: CampaignDto; onChanged: () => void }) {
   const toast = useToast();
-  const link = `https://stockdrop-app.vercel.app/#/product/${c.productId}?campaign=${c.code}`;
+  const link = `https://stockdrop.cloud/#/product/${c.productId}?campaign=${c.code}`;
   const [notify, setNotify] = useState(false), [sent, setSent] = useState(false);
   const [open, setOpen] = useState(false), [confirm, setConfirm] = useState(false), [stats, setStats] = useState(false);
   const [label, live] = campaignStatusLabel(c.status);
