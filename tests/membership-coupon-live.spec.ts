@@ -424,6 +424,8 @@ for (const purpose of ['join', 'card'] as const) test(`bfcache pageshow 복귀�
   await page.getByRole('dialog').getByRole('checkbox').check();
   await page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' }).click();
   await expect(page.getByRole('button', { name: '카드 등록 창을 여는 중…' })).toBeDisabled();
+  // 실제 bfcache 복귀는 세션을 적고 토스로 떠난 뒤다. 느린 CI에서 기록 전에 복귀를 흉내 내면 뒤늦은 기록이 남는다
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('stockdrop:membership-billing'))).not.toBeNull();
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
   await expect(page.getByRole('dialog').getByRole('button', { name: '동의하고 카드 등록하기' })).toBeEnabled();
   await expect(page.getByText('카드 등록이 완료되지 않았어요. 다시 시도해 주세요.')).toBeVisible();
