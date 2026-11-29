@@ -154,6 +154,12 @@ export function SignupInfoPage() {
   const email = params.get('email') || '', nameParam = params.get('name') || '', next = safeNext(params.get('next'));
   const [nameValue, setNameValue] = useState(nameParam);
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState(''), [phone, setPhone] = useState(''), [checks, setChecks] = useState({ age: false, terms: false, privacy: false, marketing: false }), [legal, setLegal] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [fields, setFields] = useState<Record<string, string>>({});
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const [phoneAttempted, setPhoneAttempted] = useState(false);
+  // 입점 연락처와 같은 형식으로 검사하며 API와 저장 값은 유지한다.
+  const phoneValid = /^0[0-9]{1,2}-?[0-9]{3,4}-?[0-9]{4}$/.test(phone.trim());
+  const phoneError = phoneValid ? '' : !phone.trim() ? '전화번호를 입력해 주세요' : '전화번호를 숫자로 입력해 주세요. (예: 010-1234-5678)';
+  const showPhoneError = !!phoneError && (!!phone || phoneAttempted);
   const authNow = useAuthNow(), c = s.auth?.challenges[`signup:${normalizeEmail(email)}`], verified = !!c?.verified && c.expiresAt > authNow;
   // 작성 중: 이름을 바꿨거나 비밀번호, 확인, 휴대폰 번호, 동의 중 하나라도 입력했을 때
   const leave = useLeaveGuard(nameValue !== nameParam || !!password || !!confirmation || !!phone || Object.values(checks).some(Boolean));
@@ -162,14 +168,14 @@ export function SignupInfoPage() {
   return (
     <AuthShell title="가입 정보 입력" onBack={() => navigate(`/signup?next=${encodeURIComponent(next)}`)}>
       <p className="mb-6 text-body text-muted">구매와 판매에 사용할 하나의 계정을 만들어요.</p>
-      <form className="space-y-6" onSubmit={async e => { e.preventDefault(); if (busy) return; setError(''); if (!validPassword(password)) { setFields({ password: passwordError(password) }); return; } if (password !== confirmation) return setError('비밀번호가 일치하지 않습니다.'); setBusy(true); setFields({}); try { await signup({ email, password, name: nameValue.trim(), phone, ...checks }); leave.allowLeave(); navigate(`/signup/done?next=${encodeURIComponent(next)}`, { replace: true }); } catch (e) { if (e instanceof SignupLoginError) { toast('가입은 완료됐어요. 로그인해 주세요.'); navigate(loginHref(`/notifications/settings?next=${encodeURIComponent(next)}`), { replace: true }); return; } const f = fieldErrors(e); setFields(f); setError(Object.keys(f).length && !f.email && !f.verificationToken ? '' : (e as Error).message); } finally { setBusy(false); } }}>
+      <form className="space-y-6" onSubmit={async e => { e.preventDefault(); if (busy) return; setError(''); setPhoneAttempted(true); if (!phoneValid) { phoneRef.current?.focus(); phoneRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } if (!validPassword(password)) { setFields({ password: passwordError(password) }); return; } if (password !== confirmation) return setError('비밀번호가 일치하지 않습니다.'); setBusy(true); setFields({}); try { await signup({ email, password, name: nameValue.trim(), phone, ...checks }); leave.allowLeave(); navigate(`/signup/done?next=${encodeURIComponent(next)}`, { replace: true }); } catch (e) { if (e instanceof SignupLoginError) { toast('가입은 완료됐어요. 로그인해 주세요.'); navigate(loginHref(`/notifications/settings?next=${encodeURIComponent(next)}`), { replace: true }); return; } const f = fieldErrors(e); setFields(f); setError(Object.keys(f).length && !f.email && !f.verificationToken ? '' : (e as Error).message); } finally { setBusy(false); } }}>
         <div className="flex items-center justify-between border-b border-line pb-4">
           <div className="flex items-center gap-2 min-w-0"><span className="min-w-0 break-all text-label">{normalizeEmail(email)}</span><span className="shrink-0 rounded-full bg-green-soft px-2 py-0.5 text-caption font-semibold text-green">인증 완료</span></div>
           <button type="button" onClick={() => navigate(`/signup?next=${encodeURIComponent(next)}`)} className="muted shrink-0 p-2 text-footnote underline">이메일 변경</button>
         </div>
         {!verified && <Note>인증 시간이 지났어요. 이메일을 다시 인증해 주세요.</Note>}
         <Field label="이름" required error={fields.name}><input aria-label="이름" value={nameValue} onChange={e => setNameValue(e.target.value)} autoComplete="name" maxLength={30} className={inputClass}/></Field>
-        <Field label="휴대폰 번호" required hint="주문·배송 및 문의 연락처로 사용해요."><input aria-label="휴대폰 번호" type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" maxLength={13} placeholder="01012345678" className={inputClass}/></Field>
+        <Field label="휴대폰 번호" required hint="주문·배송 및 문의 연락처로 사용해요."><input ref={phoneRef} aria-label="휴대폰 번호" aria-invalid={showPhoneError || undefined} aria-describedby="signup-phone-rule" type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" maxLength={13} placeholder="01012345678" className={inputClass}/><p id="signup-phone-rule" role={showPhoneError ? 'alert' : undefined} className={`mt-2 flex items-center gap-1 text-label font-bold ${phoneValid ? 'text-green' : showPhoneError ? 'text-red' : 'text-muted'}`}><Check size={13} strokeWidth={2} className="shrink-0"/>{phoneValid ? '전화번호 입력 완료' : phoneError}</p></Field>
         <PasswordField value={password} onChange={v => { setPassword(v); setFields(f => ({ ...f, password: '' })); }} error={password ? passwordError(password) || fields.password : fields.password}/>
         <PasswordRules value={password} attempted={!!fields.password}/>
         <PasswordField label="비밀번호 확인" value={confirmation} onChange={setConfirmation} placeholder="비밀번호를 한 번 더 입력해 주세요"/>
@@ -180,7 +186,7 @@ export function SignupInfoPage() {
           {([['age', '만 14세 이상', '필수', false], ['terms', '서비스 이용약관', '필수', true], ['privacy', '개인정보 수집·이용', '필수', true], ['marketing', '혜택 및 마케팅 정보 수신', '선택', false]] as const).map(([key, label, badge, hasView]) => <div key={key} className="flex items-center gap-2"><label className="flex min-w-0 flex-1 items-center gap-2 text-footnote"><input type="checkbox" checked={checks[key]} onChange={e => setChecks({ ...checks, [key]: e.target.checked })} className="h-4 w-4 shrink-0"/><span className={`shrink-0 rounded px-1 py-px text-[9px] font-bold ${badge === '필수' ? 'bg-ink text-surface' : 'border border-line text-muted'}`}>{badge}</span>{label}</label>{hasView && <button type="button" aria-label={key === 'terms' ? '이용약관 보기' : '개인정보 동의 내용 보기'} onClick={() => setLegal(key)} className="muted shrink-0 p-2 text-footnote underline">보기</button>}</div>)}
         </fieldset>
         <ErrorBox message={error}/>
-        <Button type="submit" className="w-full" disabled={busy || !verified || !nameValue.trim() || !phone || password !== confirmation || !checks.age || !checks.terms || !checks.privacy}>{busy ? '가입 중…' : '가입하기'}</Button>
+        <Button type="submit" className="w-full" disabled={busy || !verified || !nameValue.trim() || password !== confirmation || !checks.age || !checks.terms || !checks.privacy}>{busy ? '가입 중…' : '가입하기'}</Button>
       </form>
       {legal && <Modal title={legal === 'terms' ? '서비스 이용약관' : '개인정보 수집·이용'} onClose={() => setLegal('')}><LegalContent kind={legal}/><Button className="mt-6 w-full" closeSheet>내용 확인</Button></Modal>}
     </AuthShell>
