@@ -35,7 +35,7 @@ async function serve(page: Page, settings: { close?: boolean; widget?: boolean; 
     else if (path.endsWith('/images') || path.endsWith('/revisions')) data = [];
     else if (path.endsWith('/seller/products/p1') || path.endsWith('/admin/product-reviews/p1')) data = product;
     else if (path.endsWith('/admin/product-reviews')) data = { items: url.searchParams.get('status') === 'APPROVED' ? [product] : [], totalPages: 1, totalElements: 1 };
-    else if (path.endsWith('/seller/products')) data = { items: [product], totalPages: 1, totalElements: 1 };
+    else if (path.endsWith('/seller/products')) data = { items: [product], page: 0, totalPages: 1, totalElements: 1 };
     else if (path.endsWith('/admin/seller-applications') || path.endsWith('/seller/orders')) data = { content: [], totalPages: 0, totalElements: 0 };
     else if (path.endsWith('/notifications/unread-count')) data = { count: 0 };
     await route.fulfill({ json: { success: true, code: 'COMMON_SUCCESS', data } });
@@ -80,8 +80,7 @@ test('결제창 닫기는 중단 의도 뒤 서버 실패 상태를 확인한다
   await page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' }).click();
   await expect(page.getByRole('status').first()).toContainText('광고 결제가 완료되지 않았어요');
   expect(state.abandoned).toBe(1); expect(state.complete).toHaveLength(0);
-  await page.getByRole('button', { name: '다시 확인', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText('광고 결제가 완료되지 않았어요');
+  await expect(page.getByRole('button', { name: '다시 확인', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' })).toHaveCount(0);
   if (process.env.SIXTH_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.SIXTH_SCREENSHOTS, '6차_광고결제_결제창닫힘.png'), fullPage: true });
   await page.getByRole('link', { name: '판매 상품으로', exact: true }).click();
@@ -93,7 +92,14 @@ test('승인 접수 지연을 같은 멱등 키로 재시도한다', async ({ pa
   const state = await serve(page, { rejectCompletionOnce: true }); await login(page);
   await page.goto(`/#/seller/advertising/toss/success?paymentKey=synthetic-ad-key&orderId=AD-${PAYMENT}&amount=200000`);
   await expect(page.getByText('확인 지연')).toBeVisible();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/completion', async route => { await gate; await route.fallback(); });
   await page.getByRole('button', { name: '다시 확인', exact: true }).click();
+  await expect(page.getByRole('button', { name: '확인 중…', exact: true })).toBeDisabled();
+  await expect(page.getByRole('status').first()).toContainText('광고 결제 상태를 확인하고 있어요');
+  if (process.env.SIXTH_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.SIXTH_SCREENSHOTS, '6차_광고결제_재확인중.png'), fullPage: true });
+  release();
   await expect(page).toHaveURL(/#\/seller\/published\/p1$/);
   expect(state.complete.map(x => x.key)).toEqual([PAYMENT, PAYMENT]);
 });
@@ -117,4 +123,38 @@ test('결제 전 판매 상품으로 나가도 중단하지 않고 결제를 이
   await page.getByRole('button', { name: '광고비 200,000원 결제하고 심사 요청' }).click();
   await expect(page).toHaveURL(/#\/seller\/published\/p1$/);
   expect(state.complete).toHaveLength(1); expect(state.abandoned).toBe(0);
+});
+
+test('처음 확인 중에는 중복 조회를 막고 전액 취소가 끝나면 다시 확인을 숨긴다', async ({ page }) => {
+  await serve(page); await login(page);
+  let release!: () => void, requests = 0;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/advertising-submissions/*', async route => {
+    requests++; await gate;
+    await route.fulfill({ json: { success: true, code: 'COMMON_SUCCESS', data: { applicationId: APPLICATION, submissionId: APPLICATION, intentStatus: 'ABORTED', paymentStatus: 'CANCELED', amount: 200000, paymentAttemptId: PAYMENT, checkoutReady: false, cancellationStatus: 'CONFIRMED' } } });
+  });
+  await page.goto(`/#/seller/advertising/checkout/p1/${APPLICATION}`);
+  await expect(page.getByRole('button', { name: '확인 중…', exact: true })).toBeDisabled();
+  await expect(page.getByRole('status').first()).toContainText('광고 결제 상태를 확인하고 있어요');
+  expect(requests).toBe(1);
+  release();
+  await expect(page.getByRole('status').first()).toHaveText('광고비 전액 취소가 확인됐어요.');
+  await expect(page.getByRole('button', { name: '다시 확인', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '확인 중…', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '판매 상품으로', exact: true })).toBeVisible();
+  if (process.env.SIXTH_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.SIXTH_SCREENSHOTS, '6차_광고결제_전액취소완료.png'), fullPage: true });
+});
+
+test('3분 접수 지연 뒤에는 다시 확인을 유지하고 재조회 중임을 표시한다', async ({ page }) => {
+  await serve(page); await login(page);
+  await page.clock.install();
+  await page.route('**/advertising-submissions/*', route => route.fulfill({ json: { success: true, code: 'COMMON_SUCCESS', data: { applicationId: APPLICATION, submissionId: APPLICATION, intentStatus: 'WAITING_PAYMENT', paymentStatus: 'PAID', amount: 200000, paymentAttemptId: PAYMENT, checkoutReady: false, cancellationStatus: 'NONE' } } }));
+  await page.goto(`/#/seller/advertising/checkout/p1/${APPLICATION}`);
+  await expect(page.getByRole('status').first()).toHaveText('결제 완료, 심사 접수를 확인하고 있어요.');
+  await expect(page.getByRole('button', { name: '확인 중…', exact: true })).toBeDisabled();
+  await page.clock.fastForward(180001);
+  await expect(page.getByRole('status').first()).toContainText('처리가 지연되고 있어요');
+  await expect(page.getByRole('button', { name: '다시 확인', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: '다시 확인', exact: true }).click();
+  await expect(page.getByRole('button', { name: '확인 중…', exact: true })).toBeDisabled();
 });

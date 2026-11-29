@@ -20,13 +20,15 @@ function AdvertisingPaymentView() {
   const params = useParams(), navigate = useNavigate(), store = useStore(), user = activeUser(store);
   const [error, setError] = useState(''), [message, setMessage] = useState('광고 결제 준비를 확인하고 있어요.'), [attempt, setAttempt] = useState(0);
   const [checkout, setCheckout] = useState<AdvertisingCheckout | null>(null), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(true), [terminal, setTerminal] = useState(false);
   const context = useRef<AdvertisingContext | null>(null);
   const pay = useRef<(() => Promise<void>) | null>(null);
   const [ret] = useState(readAdvertisingReturn);
 
   useEffect(() => {
     let stopped = false;
-    setError(''); setCheckout(null); setReady(false);
+    setError(''); setCheckout(null); setReady(false); setChecking(true); setTerminal(false);
+    setMessage('광고 결제 상태를 확인하고 있어요.');
     const run = async () => {
       let c: AdvertisingContext | null = params.productId && params.applicationId ? { productId: params.productId, applicationId: params.applicationId } : readAdvertisingContext();
       const paymentId = advertisingPaymentId(ret?.orderId ?? null);
@@ -55,6 +57,7 @@ function AdvertisingPaymentView() {
           navigate(`/seller/published/${c.productId}`, { replace: true }); return;
         }
         if (status.paymentStatus === 'FAILED' || status.paymentStatus === 'CANCELED') {
+          setTerminal(true);
           setMessage(status.paymentStatus === 'CANCELED' ? '광고비 전액 취소가 확인됐어요.' : '광고 결제가 완료되지 않았어요. 상품을 다시 확인해 주세요.'); return;
         }
         if (!params.result && status.checkoutReady && status.paymentAttemptId) {
@@ -67,7 +70,7 @@ function AdvertisingPaymentView() {
         await new Promise(resolve => setTimeout(resolve, 2000));
       }
     };
-    run().catch(e => { if (!stopped) setError(errorMessage(e)); });
+    run().catch(e => { if (!stopped) setError(errorMessage(e)); }).finally(() => { if (!stopped) setChecking(false); });
     return () => { stopped = true; };
   }, [params.productId, params.applicationId, params.result, attempt, ret, user.id, navigate]);
 
@@ -105,6 +108,6 @@ function AdvertisingPaymentView() {
     {error && <ErrorBox message={error}/>}
     <div id="advertising-methods"/><div id="advertising-agreement"/>
     {checkout && <><Button className="w-full" disabled={!ready || busy} onClick={async () => { if (!pay.current) return; setBusy(true); try { await pay.current(); } catch { await cancel(); } finally { setBusy(false); } }}>광고비 {money(checkout.amount)} 결제하고 심사 요청</Button></>}
-    {!checkout && <Button className="w-full" onClick={() => setAttempt(x => x + 1)}>다시 확인</Button>}
+    {!checkout && !terminal && <Button className="w-full" disabled={checking} onClick={() => { if (checking) return; setChecking(true); setMessage('광고 결제 상태를 확인하고 있어요.'); setAttempt(x => x + 1); }}>{checking ? '확인 중…' : '다시 확인'}</Button>}
     <Button className="w-full" to="/seller/products">판매 상품으로</Button></div>;
 }
