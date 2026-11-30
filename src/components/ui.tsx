@@ -210,11 +210,12 @@ export function DeliveryProgress({ status }: { status: Order['status'] }) {
  * 열린 창(모달·시트·사진 보기)을 브라우저 뒤로 가기(아이폰 스와이프 포함)로 닫는다.
  * 열 때 같은 주소로 기록을 하나 쌓고, 뒤로 가기가 오면 페이지 대신 창만 닫는다. 버튼으로 닫으면 쌓은 기록을 되돌린다
  */
-export function useCloseOnBack(onClose: () => void, restoreOnUnmount = true, canClose?: () => boolean) {
+export function useCloseOnBack(onClose: () => void, restoreOnUnmount = true, canClose?: () => boolean, enabled = true) {
   const close = useRef(onClose); close.current = onClose;
   const allowed = useRef(canClose); allowed.current = canClose;
   const restore = useRef(restoreOnUnmount); restore.current = restoreOnUnmount;
   useEffect(() => {
+    if (!enabled) return;
     const id = Math.random().toString(36).slice(2); let popped = false;
     window.history.pushState({ ...(window.history.state ?? {}), sdModal: id }, '');
     const onPop = () => {
@@ -255,7 +256,7 @@ function slideAwayCopy(sheet: HTMLElement | null) {
   copy.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${window.innerHeight - rect.top}px)` }], options).finished.catch(() => {}).finally(() => { scrim.remove(); copy.remove(); });
 }
 /** 아래에서 올라오는 창(Astryx BottomSheet). Esc, 바깥 누르기, 아래로 밀기, 뒤로 가기로 닫히고 닫으면 포커스가 연 버튼으로 돌아간다 */
-function Sheet({ label, onClose, closeDisabled = false, restoreOnUnmount = true, padding, children }: { closeDisabled?: boolean; label: string; onClose: () => void; restoreOnUnmount?: boolean; padding: 4 | 5; children: ReactNode }) {
+function Sheet({ label, onClose, closeDisabled = false, closeOnBack = true, restoreOnUnmount = true, padding, children }: { closeDisabled?: boolean; closeOnBack?: boolean; label: string; onClose: () => void; restoreOnUnmount?: boolean; padding: 4 | 5; children: ReactNode }) {
   // 닫기(X, Esc, 바깥 누르기, 아래로 끌기, 뒤로 가기)는 먼저 시트를 내려 보내고, 다 내려간 뒤 부모에게 알린다
   const [open, setOpen] = useState(true);
   const disabledClose = useRef(closeDisabled); disabledClose.current = closeDisabled;
@@ -270,7 +271,7 @@ function Sheet({ label, onClose, closeDisabled = false, restoreOnUnmount = true,
     dialog.addEventListener('close', finish, { once: true });
     setOpen(false); setTimeout(finish, SHEET_EXIT_MS + 400);
   }).current;
-  useCloseOnBack(requestClose, restoreOnUnmount, () => !disabledClose.current);
+  useCloseOnBack(requestClose, restoreOnUnmount, () => !disabledClose.current, closeOnBack);
   const opener = useFocusReturn();
   // 페이지가 시트를 바로 지울 때(시트 안 "취소", 처리 뒤 닫기, 화면 이동 등)도 내려가는 움직임을 보여 준다:
   // 지워지기 직전 시트 판을 그림만 복제해(누를 수 없고 읽히지 않음) 같은 자리에서 아래로 내려 보내고 지운다
@@ -315,8 +316,8 @@ export function Unavailable({ message = '접근할 수 없는 화면입니다.' 
 export function Loading({ text = '확인하고 있어요…' }: { text?: string }) { return <div className="muted flex items-center justify-center gap-2 py-10 text-label"><Info size={16}/>{text}</div>; }
 
 /** 바텀시트 — 상단 모서리 28, 손잡이, 뒤 배경 어둡게(Astryx BottomSheet) */
-export function BottomSheet({ title, children, onClose, closeDisabled }: { closeDisabled?: boolean; title?: string; children: ReactNode; onClose: () => void }) {
-  return <Sheet label={title ?? '선택'} onClose={onClose} closeDisabled={closeDisabled} padding={4}>{title && <div className="-mx-4 mb-4 mt-1 flex items-center justify-between border-b border-line px-4 pb-3"><h2 className="text-headline font-bold">{title}</h2><SheetCloseButton onClose={onClose} className="-mr-3 grid h-11 w-11 place-items-center" iconClassName="muted"/></div>}{children}</Sheet>;
+export function BottomSheet({ title, children, onClose, closeDisabled, closeOnBack }: { closeDisabled?: boolean; closeOnBack?: boolean; title?: string; children: ReactNode; onClose: () => void }) {
+  return <Sheet label={title ?? '선택'} onClose={onClose} closeDisabled={closeDisabled} closeOnBack={closeOnBack} padding={4}>{title && <div className="-mx-4 mb-4 mt-1 flex items-center justify-between border-b border-line px-4 pb-3"><h2 className="text-headline font-bold">{title}</h2><SheetCloseButton onClose={onClose} className="-mr-3 grid h-11 w-11 place-items-center" iconClassName="muted"/></div>}{children}</Sheet>;
 }
 
 /** 수량 증감 — 계정당 최대 수 적용 */

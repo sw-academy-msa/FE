@@ -93,6 +93,12 @@ async function login(page: Page, next: string) {
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
 
+/** 상품 화면에서 구매해 결제 화면까지 간다(방문 기록이 있는 실제 이탈 경로) */
+const buyToCheckout = async (page: Page) => {
+  await page.getByRole('button', { name: /선착순 구매하기/ }).click(); const option = page.getByRole('dialog');
+  await option.getByRole('button', { name: '오프화이트 / M 수량 추가' }).click(); await option.getByRole('button', { name: '구매하기', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`checkout/${ORDER}`)); await expect(page.getByRole('heading', { name: '주문 / 결제', exact: true })).toBeVisible();
+};
 const sheet = (page: Page) => page.getByRole('dialog', { name: '주문을 취소하고 나갈까요?' });
 for (const width of [320, 390]) test.describe(`${width}px`, () => {
   test.use({ viewport: { width, height: 844 } });
@@ -136,7 +142,7 @@ test('결제 시작 거절은 상태 확인으로', async ({ page }) => {
   await sheet(page).getByRole('button', { name: '결제 상태 확인' }).click(); await expect(sheet(page)).toHaveCount(0); await expect(page).toHaveURL(new RegExp(ORDER));
 });
 test('배송지 수정은 확인 없이 이어가고 새로고침은 취소하지 않는다', async ({ page }) => {
-  const sv = server(); await serve(page, sv); await login(page, `/checkout/${ORDER}`); await page.reload();
+  const sv = server(); await serve(page, sv); await login(page, `/checkout/${ORDER}`); await expect(page.getByRole('heading', { name: '주문 / 결제', exact: true })).toBeVisible(); await page.reload();
   await page.getByRole('button', { name: '수정', exact: true }).click(); await expect(page).toHaveURL(/addresses/); await expect(sheet(page)).toHaveCount(0); expect(sv.cancelPosts ?? 0).toBe(0);
 });
 for (const state of ['EXPIRED', 'VERIFYING_PAYMENT']) test(`${state}은 확인 없이 나가기`, async ({ page }) => {
@@ -151,11 +157,11 @@ test('이미 승인 요청을 보낸 주문은 취소를 표시하지 않는다'
 });
 
 test('취소 요청 중 닫기와 뒤로 가기를 막고 실패 후 재시도한다', async ({ page }) => {
-  const sv = server({ cancelDelay: 2000, cancelNetwork: true }); await serve(page, sv); await login(page, `/checkout/${ORDER}`);
+  const sv = server({ cancelDelay: 2000, cancelNetwork: true }); await serve(page, sv); await login(page, `/product/${P1}`); await buyToCheckout(page);
   await page.getByRole('button', { name: '이전 화면', exact: true }).click(); await sheet(page).getByRole('button', { name: '주문 취소하고 나가기' }).click();
   await expect(sheet(page).getByRole('status').filter({ hasText: '취소하고 있어요' })).toBeVisible(); await sheet(page).getByRole('button', { name: '닫기', exact: true }).click(); await page.goBack();
-  await expect(sheet(page)).toBeVisible(); await expect(sheet(page).getByRole('button', { name: '다시 시도' })).toBeVisible();
-  sv.cancelDelay = 0; sv.cancelNetwork = false; await sheet(page).getByRole('button', { name: '다시 시도' }).click(); await expect(page).toHaveURL(/#\/$/);
+  await page.waitForTimeout(700); await expect(sheet(page)).toBeVisible(); await expect(sheet(page).getByRole('button', { name: '다시 시도' })).toBeVisible();
+  sv.cancelDelay = 0; sv.cancelNetwork = false; await sheet(page).getByRole('button', { name: '다시 시도' }).click(); await expect(page).toHaveURL(new RegExp(`product/${P1}`)); await expect(sheet(page)).toHaveCount(0);
 });
 test('토스 귀환 취소 접수 뒤 조회 오류도 시트에서 재시도한다', async ({ page }) => {
   const sv = server({ checkoutNetworkOnce: true }); await serve(page, sv); await login(page, `/payments/toss/fail?orderId=SD-${ORDER}&code=USER_CANCEL`);
@@ -172,11 +178,14 @@ test('결제 성공 귀환은 취소 시트 없이 주문으로 이동한다', a
   await login(page, `/payments/toss/success?paymentKey=pk&orderId=SD-${ORDER}&amount=47000`);
   await expect(page).toHaveURL(new RegExp(`orders/${ORDER}`)); await expect(sheet(page)).toHaveCount(0); expect(sv.cancelPosts ?? 0).toBe(0);
 });
-test('브라우저 뒤로 가기도 주문 취소를 확인한다', async ({ page }) => {
-  const sv = server(); await serve(page, sv); await login(page, `/product/${P1}`);
-  await page.getByRole('button', { name: /선착순 구매하기/ }).click(); const option = page.getByRole('dialog');
-  await option.getByRole('button', { name: '오프화이트 / M 수량 추가' }).click(); await option.getByRole('button', { name: '구매하기', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`checkout/${ORDER}`)); await page.goBack(); await expect(sheet(page)).toBeVisible();
-  await sheet(page).getByRole('button', { name: '주문 취소하고 나가기' }).click(); await expect(page).toHaveURL(new RegExp(`product/${P1}`));
+for (const way of ['브라우저 뒤로 가기', '헤더 뒤로 가기'] as const) test(`상품에서 구매한 뒤 ${way}도 주문 취소를 확인한다`, async ({ page }) => {
+  const sv = server(); await serve(page, sv); await login(page, `/product/${P1}`); await buyToCheckout(page);
+  const back = async () => { if (way === '브라우저 뒤로 가기') await page.goBack(); else await page.getByRole('button', { name: '이전 화면', exact: true }).click(); };
+  // 라우터가 주소를 되돌리는 동안에도 시트가 저절로 닫히지 않는다
+  await back(); await page.waitForTimeout(700); await expect(sheet(page)).toBeVisible(); await expect(page).toHaveURL(new RegExp(`checkout/${ORDER}`));
+  await sheet(page).getByRole('button', { name: '이어서 결제하기' }).click(); await expect(sheet(page)).toHaveCount(0); await expect(page).toHaveURL(new RegExp(`checkout/${ORDER}`)); expect(sv.cancelPosts ?? 0).toBe(0);
+  await back(); await page.waitForTimeout(700);
+  await sheet(page).getByRole('button', { name: '주문 취소하고 나가기' }).click(); await expect(page).toHaveURL(new RegExp(`product/${P1}`)); await expect(sheet(page)).toHaveCount(0); expect(sv.cancelPosts).toBe(1);
+  await expect(page.getByRole('button', { name: /선착순 구매하기/ })).toBeVisible(); await expect(page.getByRole('link', { name: /결제 이어하기/ })).toHaveCount(0);
 });
 });

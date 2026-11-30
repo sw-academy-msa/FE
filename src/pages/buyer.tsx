@@ -298,12 +298,13 @@ export function CheckoutPage() {
   const failure = hold?.failureCode;
   const payFailure = (useLocation().state as { payFailure?: { code: string; message?: string } } | null)?.payFailure;
   const expired = !!hold && !failure && (hold.status === 'released' || hold.status === 'reserved' && hold.expiresAt !== undefined && hold.expiresAt <= now);
-  const [returnDismissed, setReturnDismissed] = useState(false), [returnPrompt, setReturnPrompt] = useState(false), [cancelAccepted, setCancelAccepted] = useState(false);
+  const [returnDismissed, setReturnDismissed] = useState(false), [returnPrompt, setReturnPrompt] = useState(false), [cancelAccepted, setCancelAccepted] = useState(false), [canceling, setCanceling] = useState(false);
   const canCancel = !!hold && hold.status === 'reserved' && !expired && !failure && !busy && !hasPaymentRequest(id!);
   const returnCancel = (canCancel || returnPrompt) && !returnDismissed && !!payFailure && ['PAY_PROCESS_CANCELED', 'USER_CANCEL'].includes(payFailure.code);
   async function cancelCheckout() {
     if (!hold) return;
     if (returnCancel) setReturnPrompt(true);
+    setCanceling(true);
     try {
     if (USE_MOCK) mutate(st => { const h = st.holds.find(x => x.id === id); if (h?.status === 'reserved') { h.status = 'released'; h.failureCode = 'BUYER_CANCELED'; } });
     else {
@@ -314,12 +315,12 @@ export function CheckoutPage() {
       try { await Promise.race([deadline, Promise.allSettled([listMyCoupons('AVAILABLE', 0, controller.signal), getProduct(hold.productId, controller.signal).then(prod => { if (!controller.signal.aborted) mutate(st => mergeProducts(st, [prod])); })])]); }
       finally { clearTimeout(timer!); controller.abort(); }
     }
-    } catch (e) { setError(errorMessage(e)); throw e; }
+    } catch (e) { setError(errorMessage(e)); throw e; } finally { setCanceling(false); }
   }
   function stayCheckout() { setReturnDismissed(true); navigate(here, { replace: true, state: null }); }
-  const leave = useLeaveGuard(canCancel && !returnCancel, {
+  const leave = useLeaveGuard((canCancel || canceling) && !returnCancel, {
     allow: path => path.startsWith('/addresses') || path === '/address-search',
-    renderConfirm: ({ onLeave, onStay }) => <OrderCancellationSheet retryAllowed={hold?.status === 'reserved' || cancelAccepted} onStay={onStay} onCheck={() => { onStay(); live.reload(); }} onCancel={async () => { await cancelCheckout(); onLeave(); }}/>,
+    renderConfirm: ({ onLeave, onStay }) => <OrderCancellationSheet closeOnBack={false} retryAllowed={hold?.status === 'reserved' || cancelAccepted} onStay={onStay} onCheck={() => { onStay(); live.reload(); }} onCancel={async () => { await cancelCheckout(); onLeave(); }}/>,
   });
   // 재고 관련 실패는 상품 화면의 '재고 확보 실패' 안내로 보낸다 (같은 옵션·수량으로 다시 고를 수 있게)
   useEffect(() => { if (!hold || !failure || !isStockFailure(failure) && !isPurchaseLimitFailure(failure)) return; navigate(`/product/${hold.productId}`, { replace: true, state: { rebuy: { quantities: Object.fromEntries(hold.lines.map(l => [l.optionId, l.quantity])), error: '', failedOptionId: null, failureCode: failure, purchaseLimit: hold.purchaseLimit, remainingPurchaseQuantity: hold.remainingPurchaseQuantity } satisfies RebuyFailure } }); }, [failure]);
