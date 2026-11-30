@@ -347,8 +347,9 @@ function CenterDialog({ title, onDismiss, dismissOnBackdrop = false, children }:
 export const LEAVE_MESSAGE = '지금 나가면 작성 중인 내용이 사라져요.';
 /** 주소 검색처럼 입력을 맡겨 두고 다녀오는 화면(돌아오면 입력이 이어진다) */
 const LEAVE_OK = ['/address-search'];
+type LeaveRenderer = (actions: { onLeave: () => void; onStay: () => void }) => ReactNode;
 type LeaveActions = { onSave?: () => void | Promise<void>; onDelete?: () => void | Promise<void> };
-type LeaveGuard = LeaveActions & { dirty: boolean; bypass: boolean; message?: string; allow?: (pathname: string) => boolean; onLeave?: () => void };
+type LeaveGuard = LeaveActions & { renderConfirm?: LeaveRenderer; dirty: boolean; bypass: boolean; message?: string; allow?: (pathname: string) => boolean; onLeave?: () => void };
 /** 지금 화면에 걸린 작성 중 표시. react-router는 막는 함수(useBlocker)를 하나만 지원해서, 화면들은 여기에 등록하고 LeaveGuardHost 하나가 막는다 */
 const leaveGuards = new Set<LeaveGuard>();
 const stopping = (next: string, current: string) => { if (next === current || LEAVE_OK.includes(next)) return undefined; return [...leaveGuards].reverse().find(g => g.dirty && !g.bypass && !g.allow?.(next)); };
@@ -361,9 +362,9 @@ const stopping = (next: string, current: string) => { if (next === current || LE
  * 계속 작성이면 주소와 입력이 그대로 남는다
  */
 /** onLeave: 확인창에서 나가기를 골랐을 때만(새로고침, 단계 이동, 앱 종료는 아님) 이동 뒤에 부른다. 예: 판매 등록 초안 지우기 */
-export function useLeaveGuard(dirty: boolean, { message, allow, onLeave, onSave, onDelete }: LeaveActions & { message?: string; allow?: (pathname: string) => boolean; onLeave?: () => void } = {}) {
+export function useLeaveGuard(dirty: boolean, { message, allow, onLeave, onSave, onDelete, renderConfirm }: LeaveActions & { renderConfirm?: LeaveRenderer; message?: string; allow?: (pathname: string) => boolean; onLeave?: () => void } = {}) {
   const [guard] = useState<LeaveGuard>(() => ({ dirty, bypass: false }));
-  guard.dirty = dirty; guard.message = message; guard.allow = allow; guard.onLeave = onLeave; guard.onSave = onSave; guard.onDelete = onDelete;
+  guard.renderConfirm = renderConfirm; guard.dirty = dirty; guard.message = message; guard.allow = allow; guard.onLeave = onLeave; guard.onSave = onSave; guard.onDelete = onDelete;
   useEffect(() => { leaveGuards.add(guard); return () => { leaveGuards.delete(guard); }; }, [guard]);
   useEffect(() => {
     if (!dirty) return;
@@ -380,6 +381,8 @@ export function LeaveGuardHost() {
   const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }: { currentLocation: { pathname: string }; nextLocation: { pathname: string } }) => {
     const g = stopping(nextLocation.pathname, currentLocation.pathname); blocking.current = g; if (g) setMessage(g.message); return !!g;
   }, []));
+  // 결제 화면도 같은 blocker를 사용해 확인창 중복을 막습니다.
+  if (blocker.state === 'blocked' && blocking.current?.renderConfirm) return blocking.current.renderConfirm({ onLeave: () => blocker.proceed(), onStay: () => blocker.reset() });
   return blocker.state === 'blocked' ? <ConfirmLeave message={message} onSave={blocking.current?.onSave ? async () => { await blocking.current?.onSave?.(); blocker.proceed?.(); } : undefined} onDelete={blocking.current?.onDelete ? async () => { await blocking.current?.onDelete?.(); blocker.proceed?.(); } : undefined} onLeave={() => { const g = blocking.current; blocker.proceed(); g?.onLeave?.(); }} onStay={() => blocker.reset()}/> : null;
 }
 

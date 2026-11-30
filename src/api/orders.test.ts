@@ -107,3 +107,9 @@ describe('판매 시작 직후 ORDER_UNAVAILABLE 재시도', () => {
 it('한도 실패의 수량 정보는 체크아웃 Hold에도 보존한다', () => {
   expect(holdFromApi(cmd({ state: 'FAILED', failureCode: 'PRODUCT_PURCHASE_LIMIT_EXCEEDED', purchaseLimit: 3, remainingPurchaseQuantity: 1 }), 'u')).toMatchObject({ failureCode: 'PRODUCT_PURCHASE_LIMIT_EXCEEDED', purchaseLimit: 3, remainingPurchaseQuantity: 1 });
 });
+
+it('취소 완료 뒤 오래된 checkout이 확보 상태를 되살리지 않는다', () => {
+  const s = emptyState(); mergeCheckout(s, cmd({ state: 'FAILED', failureCode: 'BUYER_CANCELED', version: 5 }));
+  mergeCheckout(s, cmd({ state: 'HELD', version: 3 }));
+  expect(s.holds[0].status).toBe('released'); expect(s.holds[0].failureCode).toBe('BUYER_CANCELED');
+});

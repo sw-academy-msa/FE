@@ -91,3 +91,6 @@ export async function processTossSuccess(p: TossParams, pending: TossPending | n
   }
   return settled(cur) ?? { kind: 'delayed', orderId };
 }
+
+/** 승인 요청을 보내기 위해 키를 보관한 뒤에는 상태가 오래되어도 취소 UI를 열지 않습니다. */
+export const hasPaymentRequest = (id: string) => !!read<Record<string, SentRecord>>(ls(), SENT_KEY)?.[id];

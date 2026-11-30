@@ -1,3 +1,7 @@
+import { OrderCancellationSheet } from '../components/OrderCancellationSheet';
+import { cancelBeforePayment } from '../api/orderCancellation';
+import { hasPaymentRequest } from '../api/tossReturn';
+import { listMyCoupons } from '../api/coupons';
 import { temporarySoldOut, TEMPORARY_SOLD_OUT_NOTE } from '../components/stockPresentation';
 import { isPurchaseLimitFailure, purchaseLimitNotice } from '../purchaseLimit';
 import type { PurchaseLimitDetails } from '../purchaseLimit';
@@ -266,7 +270,7 @@ function OptionSheet({ product: p, onClose, initial, resume }: { product: Produc
 const DUPLICATE = 'PRODUCT_DUPLICATE';
 /** 재고 관련 실패만 '재고 확보 실패' 안내로. 그 밖(PAYMENT_NOT_COMPLETED 등 결제 단계)은 '결제 실패와 취소' 화면 */
 export const isStockFailure = (code: string) => /STOCK|SOLD_OUT/.test(code);
-const FAILURE_REASON: Record<string, string> = { PAYMENT_NOT_COMPLETED: '결제가 승인되지 않았어요', AMOUNT_MISMATCH: '결제 금액이 주문 금액과 달라 결제를 진행하지 않았어요', PAY_PROCESS_CANCELED: '결제창을 닫아 결제가 진행되지 않았어요', EXPIRED: '재고 확보 시간이 지났어요' };
+const FAILURE_REASON: Record<string, string> = { BUYER_CANCELED: '구매자가 주문을 취소했어요', PAYMENT_NOT_COMPLETED: '결제가 승인되지 않았어요', AMOUNT_MISMATCH: '결제 금액이 주문 금액과 달라 결제를 진행하지 않았어요', PAY_PROCESS_CANCELED: '결제창을 닫아 결제가 진행되지 않았어요', EXPIRED: '재고 확보 시간이 지났어요' };
 /** Figma 03 "결제 실패와 취소" — held: 아직 재고 확보 중(남은 시간 안에 다시 결제 가능). 아니면 주문이 실패로 끝나 재고가 반환된 상태 */
 function PaymentFailed({ hold, product: p, now, reason, held = false, title, onRetry }: { hold: Hold; product: Product; now: number; reason: string; held?: boolean; title?: string; onRetry?: () => void }) {
   const amount = hold.amounts?.totalAmount ?? hold.lines.reduce((n, l) => n + l.quantity * p.price, 0) + p.shipping; // 서버 금액이 있으면 그 값(쿠폰, 멤버십 할인 반영)
@@ -294,6 +298,26 @@ export function CheckoutPage() {
   const failure = hold?.failureCode;
   const payFailure = (useLocation().state as { payFailure?: { code: string; message?: string } } | null)?.payFailure;
   const expired = !!hold && !failure && (hold.status === 'released' || hold.status === 'reserved' && hold.expiresAt !== undefined && hold.expiresAt <= now);
+  const [returnDismissed, setReturnDismissed] = useState(false), [canceling, setCanceling] = useState(false);
+  const canCancel = !!hold && hold.status === 'reserved' && !expired && !failure && !busy && !hasPaymentRequest(id!);
+  const returnCancel = (canCancel || canceling) && !returnDismissed && !!payFailure && ['PAY_PROCESS_CANCELED', 'USER_CANCEL'].includes(payFailure.code);
+  async function cancelCheckout() {
+    if (!hold) return;
+    setCanceling(true);
+    try {
+    if (USE_MOCK) mutate(st => { const h = st.holds.find(x => x.id === id); if (h?.status === 'reserved') { h.status = 'released'; h.failureCode = 'BUYER_CANCELED'; } });
+    else {
+      await cancelBeforePayment(id!, d => mutate(st => mergeCheckout(st, d)));
+      // 쿠폰 목록은 화면 진입 때도 다시 조회합니다. 상품 수량은 현재 저장소까지 즉시 갱신합니다.
+      await Promise.allSettled([listMyCoupons('AVAILABLE'), getProduct(hold.productId).then(prod => mutate(st => mergeProducts(st, [prod])))]);
+    }
+    } catch (e) { setError(errorMessage(e)); throw e; } finally { setCanceling(false); }
+  }
+  function stayCheckout() { setReturnDismissed(true); navigate(here, { replace: true, state: null }); }
+  const leave = useLeaveGuard(canCancel && !returnCancel, {
+    allow: path => path.startsWith('/addresses') || path === '/address-search',
+    renderConfirm: ({ onLeave, onStay }) => <OrderCancellationSheet onStay={onStay} onCheck={() => { onStay(); live.reload(); }} onCancel={async () => { await cancelCheckout(); onLeave(); }}/>,
+  });
   // 재고 관련 실패는 상품 화면의 '재고 확보 실패' 안내로 보낸다 (같은 옵션·수량으로 다시 고를 수 있게)
   useEffect(() => { if (!hold || !failure || !isStockFailure(failure) && !isPurchaseLimitFailure(failure)) return; navigate(`/product/${hold.productId}`, { replace: true, state: { rebuy: { quantities: Object.fromEntries(hold.lines.map(l => [l.optionId, l.quantity])), error: '', failedOptionId: null, failureCode: failure, purchaseLimit: hold.purchaseLimit, remainingPurchaseQuantity: hold.remainingPurchaseQuantity } satisfies RebuyFailure } }); }, [failure]);
   // 실제 모드: 만료 화면의 남은 수량이 최신이도록 만료되는 순간 상품을 한 번 다시 받는다
@@ -302,7 +326,8 @@ export function CheckoutPage() {
   if (failure === DUPLICATE) return <Empty title="이미 이 상품을 주문했어요" message="주문 내역에서 확인해 주세요."><Button to="/orders">주문 내역</Button></Empty>;
   if (!hold || !p) return retryable(live) ? <LiveStatus state={live}/> : <Empty title="진행 중인 주문이 없어요"><Button to="/">상품 둘러보기</Button></Empty>;
   // 결제창에서 실패·취소하고 돌아왔고 아직 재고 확보 중이면 같은 주문으로 다시 결제할 수 있다
-  if (payFailure && !failure && hold.status === 'reserved') return <PaymentFailed hold={hold} product={p} now={now} held={!expired} title={payFailure.code === 'PAY_PROCESS_CANCELED' ? '결제를 취소했어요' : undefined} reason={payFailure.message || FAILURE_REASON[payFailure.code] || `결제를 완료하지 못했어요 (${payFailure.code})`} onRetry={() => navigate(`/checkout/${id}`, { replace: true, state: null })}/>;
+  if (returnCancel) return <><Header title="주문 / 결제"/><OrderCancellationSheet onStay={stayCheckout} onCheck={() => { stayCheckout(); live.reload(); }} onCancel={async () => { await cancelCheckout(); leave.allowLeave(); navigate(`/product/${hold.productId}`, { replace: true }); }}/></>;
+  if (payFailure && !returnDismissed && !failure && hold.status === 'reserved') return <PaymentFailed hold={hold} product={p} now={now} held={!expired} title={payFailure.code === 'PAY_PROCESS_CANCELED' ? '결제를 취소했어요' : undefined} reason={payFailure.message || FAILURE_REASON[payFailure.code] || `결제를 완료하지 못했어요 (${payFailure.code})`} onRetry={() => navigate(`/checkout/${id}`, { replace: true, state: null })}/>;
   if (failure) return isStockFailure(failure) || isPurchaseLimitFailure(failure) ? <LiveStatus state={{ loading: true, error: '', reload: () => {} }}/> : <PaymentFailed hold={hold} product={p} now={now} reason={FAILURE_REASON[failure] ?? `결제를 완료하지 못했어요 (${failure})`}/>;
   if (expired) {
     const remaining = USE_MOCK ? p.options.reduce((n, o) => n + available(s, p, o.id, now), 0) : p.live?.available;
@@ -319,6 +344,8 @@ export function CheckoutPage() {
     return <ExpiredCheckout hold={hold} product={p} remaining={remaining} busy={busy} error={error} onRebuy={rebuy}/>;
   }
   async function pay() {
+    // 승인 요청 이후와 취소 처리 중에는 결제창을 다시 열지 않고 원본 상태만 확인합니다.
+    if (hold?.status === 'pending') { live.reload(); return; }
     setError(''); setBusy(true);
     try {
       const latest = getState();
