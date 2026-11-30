@@ -31,3 +31,8 @@ jobs:
         env:
           STOCKDROP_REAL_TEST: 'true'
           VITE_FEATURE_MEMBERSHIP_COUPON: 'true'
+      - name: Campaign replacement fixture E2E (Chromium and WebKit)
+        run: npx playwright test tests/admin-coupon-live.spec.ts --grep 쿠폰교체 --project=chromium --project=webkit-mobile
+        env:
+          STOCKDROP_REAL_TEST: 'true'
+          VITE_FEATURE_MEMBERSHIP_COUPON: 'true'

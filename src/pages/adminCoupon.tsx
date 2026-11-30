@@ -13,6 +13,7 @@ import type { CampaignDto, CouponDefinitionDto } from '../api/coupons';
 import { activateCampaign, adminActionError, adminCouponError, campaignRequest, campaignStatusLabel, createCampaign, createCouponDefinition, DEFAULT_DEFINITION, definitionRequest, definitionsFor, definitionStatusLabel, getCampaignStats, KIND_FULL, KIND_LABEL, listCampaigns, listCouponDefinitions, localInput, pauseCampaign, retireCouponDefinition, RULE_LABEL, RULES } from '../api/adminCoupons';
 import type { CampaignForm, CampaignKind, DefinitionForm } from '../api/adminCoupons';
 import { sendCampaignNotification } from '../api/adminCoupons';
+import { isArchivedCampaign, replacesPausedCampaign } from '../api/adminCoupons';
 import { MEMBERSHIP_COUPON } from '../features';
 import { activeUser, money } from '../domain';
 import type { Product } from '../domain';
@@ -51,12 +52,12 @@ function AdminCoupons() {
     <div className="mt-2">
       <LiveStatus state={list}/>
       {tab === 'campaigns' && campaigns.data && (campaigns.data.length ? [...campaigns.data].sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt)).map(c => <CampaignItem key={c.id} campaign={c} onChanged={campaigns.reload}/>) : <p className="muted py-6 text-center text-label">아직 만든 캠페인이 없어요.</p>)}
-      {tab === 'definitions' && defs.data && (defs.data.length ? defs.data.map(d => <DefinitionItem key={d.id} definition={d} onChanged={defs.reload}/>) : <p className="muted py-6 text-center text-label">아직 만든 쿠폰 정의가 없어요.</p>)}
+      {tab === 'definitions' && defs.data && (defs.data.length ? defs.data.map(d => <DefinitionItem key={d.id} definition={d} campaigns={campaigns.data} onChanged={defs.reload}/>) : <p className="muted py-6 text-center text-label">아직 만든 쿠폰 정의가 없어요.</p>)}
     </div>
     <Button className="mt-4 w-full" onClick={() => setSheet(tab === 'campaigns' ? 'campaign' : 'definition')}>{tab === 'campaigns' ? '캠페인 만들기' : '쿠폰 정의 만들기'}</Button>
     <p className="muted mt-3 text-caption leading-relaxed">일시정지, 활성화, 정의 종료는 영향 설명이 있는 확인 시트를 거쳐요.</p>
     {sheet === 'definition' && <DefinitionSheet onClose={() => setSheet('')} onCreated={() => { defs.reload(); setTab('definitions'); }}/>}
-    {sheet === 'campaign' && <CampaignSheet definitions={defs.data ?? []} definitionsLoading={defs.loading} onClose={() => setSheet('')} onCreated={() => { campaigns.reload(); setTab('campaigns'); }}/>}
+    {sheet === 'campaign' && <CampaignSheet definitions={defs.data ?? []} campaigns={campaigns.data ?? []} definitionsLoading={defs.loading} onClose={() => setSheet('')} onCreated={() => { campaigns.reload(); setTab('campaigns'); }}/>}
   </div>;
 }
 
@@ -79,11 +80,12 @@ function CampaignItem({ campaign: c, onChanged }: { campaign: CampaignDto; onCha
   const link = `https://stockdrop.cloud/#/product/${c.productId}?campaign=${c.code}`;
   const [notify, setNotify] = useState(false), [sent, setSent] = useState(false);
   const [open, setOpen] = useState(false), [confirm, setConfirm] = useState(false), [stats, setStats] = useState(false);
-  const [label, live] = campaignStatusLabel(c.status);
+  const archived = isArchivedCampaign(c);
+  const [label, live] = archived ? ['보관', false] : campaignStatusLabel(c.status);
   const active = c.status === 'ACTIVE';
   return <ItemRow title={c.code} badge={label} live={live} open={open} onToggle={() => setOpen(v => !v)}
     lines={[`${KIND_FULL[c.kind] ?? c.kind} · ${shortPeriod(c.startsAt, c.endsAt)}${c.demo ? ' · 시연용' : ''}`, `발급 ${c.issuedCount.toLocaleString('ko-KR')} / 예산 ${c.totalBudget.toLocaleString('ko-KR')}`]}>
-    <InfoRow label="캠페인 코드" value={c.code}/>
+    <InfoRow label="캠페인 코드" value={<span className="break-all">{c.code}</span>}/>
     <InfoRow label="종류" value={KIND_FULL[c.kind] ?? c.kind}/>
     <InfoRow label="1인 한도" value="1장"/>
     <InfoRow label="기간" value={period(c.startsAt, c.endsAt)}/>
@@ -95,7 +97,7 @@ function CampaignItem({ campaign: c, onChanged }: { campaign: CampaignDto; onCha
       광고성 정보 수신에 동의한 구매자에게 쿠폰 받기 알림을 보내요. 같은 캠페인의 알림은 한 번만 보낼 수 있어요.
     </ConfirmSheet>}
     <div className="mt-3 flex gap-2">
-      <Button outline className="flex-1" onClick={() => setConfirm(true)}>{active ? '일시정지' : '활성화'}</Button>
+      {(!archived || active) && <Button outline className="flex-1" onClick={() => setConfirm(true)}>{active ? '일시정지' : '활성화'}</Button>}
       <Button outline className="flex-1" onClick={() => setStats(true)}>발급 내역</Button>
     </div>
     {confirm && <ConfirmSheet title={active ? '캠페인을 일시정지할까요?' : '캠페인을 활성화할까요?'} action={active ? '일시정지' : '활성화'} done={active ? '일시정지했어요.' : '활성화했어요.'}
@@ -125,7 +127,7 @@ function StatsSheet({ campaign: c, onClose }: { campaign: CampaignDto; onClose: 
   </Modal>;
 }
 
-function DefinitionItem({ definition: d, onChanged }: { definition: CouponDefinitionDto; onChanged: () => void }) {
+function DefinitionItem({ definition: d, campaigns, onChanged }: { definition: CouponDefinitionDto; campaigns: CampaignDto[] | undefined; onChanged: () => void }) {
   const [open, setOpen] = useState(false), [confirm, setConfirm] = useState(false);
   const [label, live] = definitionStatusLabel(d.status);
   return <ItemRow title={d.name} badge={label} live={live} open={open} onToggle={() => setOpen(v => !v)}
@@ -136,17 +138,23 @@ function DefinitionItem({ definition: d, onChanged }: { definition: CouponDefini
     <InfoRow label="적용 범위" value={d.scope === 'PRODUCT' ? '특정 상품' : '전체 상품'}/>
     {d.status === 'ACTIVE' && <Button outline className="mt-3 w-full" onClick={() => setConfirm(true)}>정의 종료</Button>}
     {confirm && <ConfirmSheet title="쿠폰 정의를 종료할까요?" action="종료" done="정의를 종료했어요." run={() => retireCouponDefinition(d.id)} onClose={() => setConfirm(false)} onDone={onChanged}>
-      이 정의로는 새 캠페인을 만들 수 없어요. 이미 발급한 쿠폰의 조건은 그대로 남아요. 되돌릴 수 없어요.
+      <span className="block">되돌릴 수 없고, 이 정의를 쓰는 캠페인에서는 쿠폰이 더 나가지 않아요. 이미 발급한 쿠폰의 조건은 그대로 남아요.</span>
+      <span className="mt-3 block font-semibold">이 정의를 쓰는 진행 중 캠페인</span>
+      {campaigns?.filter(c => c.status === 'ACTIVE' && c.definitionId === d.id).map(c => <span key={c.id} className="mt-1 block break-all">{c.code}</span>)}
+      {!campaigns || campaigns.some(c => c.status === 'ACTIVE' && !c.definitionId)
+        ? <span className="mt-2 block">연결된 진행 중 캠페인을 모두 확인할 수 없어요. 캠페인 목록을 확인해 주세요.</span>
+        : !campaigns.some(c => c.status === 'ACTIVE' && c.definitionId === d.id) && <span className="mt-1 block">진행 중인 캠페인이 없어요.</span>}
     </ConfirmSheet>}
   </ItemRow>;
 }
 
-/** 영향 설명이 있는 확인 시트. 실패는 토스트로 알리고 시트는 남긴다 */
+/** 영향 설명이 있는 확인 시트. 실패는 시트 안과 토스트로 알리고 시트는 남긴다 */
 function ConfirmSheet({ title, action, done, run, onClose, onDone, children }: { title: string; action: string; done: string; run: () => Promise<unknown>; onClose: () => void; onDone: () => void; children: ReactNode }) {
-  const toast = useToast(); const [busy, setBusy] = useState(false);
-  const go = async () => { if (busy) return; setBusy(true); try { await run(); toast(done); onDone(); onClose(); } catch (e) { toast(adminActionError(e)); } finally { setBusy(false); } };
+  const toast = useToast(); const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const go = async () => { if (busy) return; setError(''); setBusy(true); try { await run(); toast(done); onDone(); onClose(); } catch (e) { const message = adminActionError(e); setError(message); toast(message); } finally { setBusy(false); } };
   return <Modal title={title} onClose={onClose}>
     <p className="muted text-body leading-relaxed">{children}</p>
+    <ErrorBox message={error}/>
     <div className="mt-5 flex gap-2"><Button outline closeSheet className="flex-1">취소</Button><Button className="flex-1" disabled={busy} onClick={() => void go()}>{busy ? '처리 중…' : action}</Button></div>
   </Modal>;
 }
@@ -201,7 +209,7 @@ function DefinitionSheet({ onClose, onCreated }: { onClose: () => void; onCreate
 }
 
 const KINDS: CampaignKind[] = ['CLAIM', 'TARGETED', 'MEMBER'];
-function CampaignSheet({ definitions, definitionsLoading, onClose, onCreated }: { definitions: CouponDefinitionDto[]; definitionsLoading: boolean; onClose: () => void; onCreated: () => void }) {
+function CampaignSheet({ definitions, campaigns, definitionsLoading, onClose, onCreated }: { definitions: CouponDefinitionDto[]; campaigns: CampaignDto[]; definitionsLoading: boolean; onClose: () => void; onCreated: () => void }) {
   const toast = useToast();
   const [pickProduct, setPickProduct] = useState(false), [product, setProduct] = useState<Product>();
   const [f, setF] = useState<CampaignForm>(() => { const now = Date.now(); return { kind: 'CLAIM', definitionId: '', ruleCode: '', code: '', totalBudget: '', startsAt: localInput(now), endsAt: localInput(now + 30 * 86_400_000), demo: false }; });
@@ -224,7 +232,7 @@ function CampaignSheet({ definitions, definitionsLoading, onClose, onCreated }: 
     const r = campaignRequest(f, definitions); setErrors(r.errors); if (!r.body) return;
     setBusy(true);
     try { await createCampaign(r.body); toast('캠페인을 만들었어요. 활성화하면 발급을 시작해요.'); onCreated(); onClose(); }
-    catch (e) { const x = adminCouponError(e, 'campaign'); setErrors(x.fields); setMessage(x.message); }
+    catch (e) { const x = adminCouponError(e, 'campaign', f.kind); setErrors(x.fields); setMessage(x.message); }
     finally { setBusy(false); }
   };
   return <Modal title={pickProduct ? '적용 상품 고르기' : '캠페인 만들기'} onClose={onClose}>
@@ -248,6 +256,7 @@ function CampaignSheet({ definitions, definitionsLoading, onClose, onCreated }: 
       <Field label="끝" required error={errors.endsAt}><DateInput label="캠페인 끝" value={f.endsAt} onChange={v => set({ endsAt: v })}/></Field>
       {f.kind === 'TARGETED' && <div className="flex items-center justify-between gap-4"><div><p className="text-body">시연용</p><p className="muted mt-1 text-caption leading-relaxed">켜면 시연 이벤트와 허용된 시연 계정에만 발급돼요.</p></div><Toggle label="시연용" checked={f.demo} onChange={v => set({ demo: v })}/></div>}
       <p className="muted text-caption leading-relaxed">만들면 준비 상태예요. 목록에서 활성화해야 발급을 시작해요.</p>
+      {replacesPausedCampaign(f, campaigns) && <p role="status" className="rounded-inner bg-soft p-3.5 text-label leading-relaxed">기존 캠페인은 보관되고 새 캠페인으로 바뀌어요. 이미 발급한 쿠폰과 발급 내역은 그대로 남아요.</p>}
       <ErrorBox message={message}/>
       <div className="space-y-2"><Button className="w-full" disabled={busy} onClick={() => void submit()}>{busy ? '만드는 중…' : '만들기'}</Button><Button outline closeSheet className="w-full">취소</Button></div>
     </div>}
