@@ -5,7 +5,7 @@
  * - 정의는 만든 뒤 고치지 않는다(조건을 바꾸려면 종료하고 새로 만든다). 목록 data는 배열.
  * - 캠페인은 초안(DRAFT)으로 만들어지고 활성화해야 발급된다. 1인 한도는 1만 받는다.
  * - CLAIM은 적용 상품 선택 시 PRODUCT, 미선택 시 ALL 정의를 사용하고 MEMBER는 ALL, TARGETED는 PRODUCT 정의를 사용한다.
- * - 캠페인 응답에는 정의 ID와 규칙 코드가 없다(CampaignResponse). 발급 내역은 통계(stats)만 있다.
+ * - 캠페인 응답의 정의 ID로 연결된 캠페인을 확인한다. 발급 내역은 통계(stats)만 있다.
  */
 import { api } from './client';
 import { ApiError } from './client';
@@ -39,6 +39,9 @@ export const KIND_LABEL: Record<CampaignKind, string> = { CLAIM: '받기형', TA
 export const KIND_FULL: Record<string, string> = { CLAIM: '선착순 받기(CLAIM)', TARGETED: 'AI 대상(TARGETED)', MEMBER: '회원 구독(MEMBER)' };
 export const RULE_LABEL: Record<RuleCode, string> = { SALE_OPEN: '판매 오픈', CHECKOUT_ABANDON: '결제 이탈', SOLD_OUT_SIMILAR: '품절 유사 상품', CATEGORY_NEW: '관심 카테고리 신상품' };
 export const RULES = Object.keys(RULE_LABEL) as RuleCode[];
+/** 원래 규칙 코드와 다른 맞춤형 캠페인은 보관된 캠페인이다. */
+export const isArchivedCampaign = (c: CampaignDto) => c.kind === 'TARGETED' && !RULES.some(r => c.code === r + (c.demo ? '_DEMO' : '_NORMAL'));
+export const replacesPausedCampaign = (f: CampaignForm, campaigns: CampaignDto[]) => f.kind === 'TARGETED' && campaigns.some(c => c.kind === 'TARGETED' && c.status === 'PAUSED' && c.code === f.code);
 /** 캠페인 상태 배지: [문구, 진행 중(초록)인지] */
 export const campaignStatusLabel = (status: string): [string, boolean] => status === 'ACTIVE' ? ['진행 중', true] : status === 'PAUSED' ? ['일시정지', false] : status === 'DRAFT' ? ['준비', false] : [status, false];
 export const definitionStatusLabel = (status: string): [string, boolean] => status === 'ACTIVE' ? ['사용 중', true] : status === 'RETIRED' ? ['종료', false] : [status, false];
@@ -109,10 +112,11 @@ export function campaignRequest(f: CampaignForm, defs: CouponDefinitionDto[]): {
 }
 
 /** 서버 오류 → 칸별 오류와 시트 안내(400 violations는 칸, 나머지는 코드별 문구) */
-export function adminCouponError(e: unknown, kind: 'definition' | 'campaign'): { fields: Record<string, string>; message: string } {
+export function adminCouponError(e: unknown, kind: 'definition' | 'campaign', campaignKind?: CampaignKind): { fields: Record<string, string>; message: string } {
   const fields = Object.fromEntries(Object.entries(fieldErrors(e)).map(([k, v]) => [k.split('.').pop() ?? k, v]));
   if (Object.keys(fields).length) return { fields, message: '' };
   if (e instanceof ApiError) {
+    if (e.code === 'CAMPAIGN_CODE_IN_USE' && kind === 'campaign') return { fields: { code: campaignKind === 'TARGETED' ? '진행 중인 같은 규칙의 캠페인이 있어요. 먼저 일시정지해 주세요.' : '이미 쓰고 있는 캠페인 코드예요. 다른 코드를 입력해 주세요.' }, message: '' };
     if (e.code === 'COMMON_DATA_CONFLICT' && kind === 'campaign') return { fields: { code: '이미 쓰고 있는 캠페인 코드예요.' }, message: '' };
     if (e.code === 'COUPON_NOT_FOUND' && kind === 'campaign') return { fields: { definitionId: '쿠폰 정의를 찾을 수 없어요. 목록을 새로 고친 뒤 다시 골라 주세요.' }, message: '' };
     if (e.code === 'COUPON_INVALID') return { fields: {}, message: kind === 'campaign' ? '캠페인 조건이 맞지 않아요. 종류와 정의 범위, 규칙, 기간을 확인해 주세요.' : '쿠폰 조건이 맞지 않아요. 할인, 적용 범위, 사용 기간을 확인해 주세요.' };
@@ -122,6 +126,8 @@ export function adminCouponError(e: unknown, kind: 'definition' | 'campaign'): {
 }
 /** 활성화, 일시정지, 종료 실패 안내(토스트) */
 export function adminActionError(e: unknown) {
+  if (e instanceof ApiError && e.code === 'CAMPAIGN_ARCHIVED') return '보관된 캠페인은 다시 활성화할 수 없어요. 새 캠페인을 만들어 주세요.';
+  if (e instanceof ApiError && e.code === 'CAMPAIGN_DEFINITION_RETIRED') return '종료된 쿠폰 정의를 쓰는 캠페인이에요. 새 캠페인을 만들어 주세요.';
   if (e instanceof ApiError && (e.code === 'CAMPAIGN_NOT_FOUND' || e.code === 'COUPON_NOT_FOUND')) return '대상을 찾을 수 없어요. 목록을 새로 고쳐 주세요.';
   if (e instanceof ApiError && e.code === 'COMMON_OPTIMISTIC_LOCK_CONFLICT') return '다른 요청이 먼저 바꿨어요. 목록을 새로 고쳐 주세요.';
   return errorMessage(e);
