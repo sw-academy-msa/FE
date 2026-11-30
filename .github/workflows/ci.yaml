@@ -36,3 +36,7 @@ jobs:
         env:
           STOCKDROP_REAL_TEST: 'true'
           VITE_FEATURE_MEMBERSHIP_COUPON: 'true'
+      - name: Order cancellation fixture E2E (Chromium and WebKit, 320 and 390)
+        run: npx playwright test tests/order-cancellation-live.spec.ts --project=chromium --project=webkit-mobile
+        env:
+          STOCKDROP_REAL_TEST: 'true'

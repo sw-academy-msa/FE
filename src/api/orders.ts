@@ -2,7 +2,7 @@
  * 주문·결제 도메인(구매자) — 명세 docs/api-spec.md 4절 중 주문/결제 API만. 주문 문의·문의 이미지는 '문의' 도메인.
  * 조회(목록·상세)·결제 설정=일반 Gateway(`general`), 쓰기·결제용 원본(checkout·약관)=PurchaseGateway(`purchase`).
  * 화면은 Hold(결제 대기)·Order(확정 주문) 타입을 그대로 쓰므로 여기서 변환해 store에 넣는다. 구매 완료는 CONFIRMED에서만.
- * 취소·환불·반품 API는 명세에 없다 → 화면의 기존 로컬 동작 유지 (TODO(api-gap)).
+ * 결제 전 취소만 cancellation으로 처리한다. 환불·반품 API는 명세에 없다 → 화면의 기존 로컬 동작 유지 (TODO(api-gap)).
  */
 import type { Hold, Order, State } from '../domain';
 import { api } from './client';
@@ -29,7 +29,7 @@ export function expiresLocal(expiresAt: string | null, serverTime: string | null
 /** 주문 생성·checkout·배송지 변경 응답 → Hold */
 export function holdFromApi(d: OrderCommandDto, userId: string): Hold {
   const expiresAt = expiresLocal(d.expiresAt, d.serverTime);
-  return { id: d.orderId, userId, productId: d.productId ?? '', lines: lines(d.items), createdAt: expiresAt === undefined ? undefined : expiresAt - 300_000, expiresAt, status: holdStatus(d.state), orderId: d.state === 'CONFIRMED' ? d.orderId : undefined, failureCode: d.state === 'FAILED' ? d.failureCode || 'UNKNOWN' : undefined, purchaseLimit: d.purchaseLimit, remainingPurchaseQuantity: d.remainingPurchaseQuantity, ...amountsFromApi(d) };
+  return { version: d.version, id: d.orderId, userId, productId: d.productId ?? '', lines: lines(d.items), createdAt: expiresAt === undefined ? undefined : expiresAt - 300_000, expiresAt, status: holdStatus(d.state), orderId: d.state === 'CONFIRMED' ? d.orderId : undefined, failureCode: d.state === 'FAILED' ? d.failureCode || 'UNKNOWN' : undefined, purchaseLimit: d.purchaseLimit, remainingPurchaseQuantity: d.remainingPurchaseQuantity, ...amountsFromApi(d) };
 }
 /** 확정된 checkout 응답 → Order (조회 모델 반영 전에도 완료 화면을 보여 주기 위해) */
 export function orderFromCommand(d: OrderCommandDto, userId: string): Order {
@@ -140,6 +140,8 @@ const emptyAddr = (o: Order) => !o.address.address;
 export function mergeCheckout(s: State, d: OrderCommandDto) {
   const h = holdFromApi(d, s.activeUserId); const i = s.holds.findIndex(x => x.id === h.id);
   const old = s.holds[i];
+  // 취소 완료 뒤 늦게 도착한 HELD 조회가 결제 이어하기를 되살리지 않게 합니다.
+  if (old?.version !== undefined && d.version < old.version) return;
   // 만료 시각이 빠진 응답(RESERVING 등)이 이미 받은 시각을 지우지 않게 한다
   if (i < 0) s.holds.push(h); else s.holds[i] = { ...h, productId: h.productId || old.productId, lines: h.lines.length ? h.lines : old.lines, createdAt: old.createdAt ?? h.createdAt, expiresAt: h.expiresAt ?? old.expiresAt };
   if (d.state === 'CONFIRMED') mergeOrders(s, [orderFromCommand(d, s.activeUserId)]);
@@ -157,3 +159,6 @@ export function mergeOrders(s: State, items: Order[]) {
 export function mergeOrderList(s: State, items: OrderListItemDto[]) {
   mergeOrders(s, items.filter(d => d.state === 'CONFIRMED').map(d => orderFromListItem(d, s.activeUserId)));
 }
+
+/** POST 결제 전 취소: 202는 반환 완료가 아니므로 checkout으로 종료를 확인합니다. */
+export const cancelOrder = (id: string, signal?: AbortSignal) => api.post<OrderCommandDto>(`/v1/orders/${enc(id)}/cancellation`, undefined, { service: purchase, signal });
