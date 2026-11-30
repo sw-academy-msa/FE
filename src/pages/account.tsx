@@ -761,7 +761,7 @@ export function AdminProductDetailPage() {
                 <Button className="flex-1" disabled={busy} onClick={() => setApproveConfirm(true)}>승인하기</Button>
               </div>
             </div>
-          : <Button outline className="w-full" to="/admin/products">심사 목록으로</Button>
+          : <Button outline className="mt-4 w-full" to="/admin/products">심사 목록으로</Button>
       }
       {/* Approve bottom sheet */}
       {approveConfirm && (
