@@ -210,13 +210,19 @@ export function DeliveryProgress({ status }: { status: Order['status'] }) {
  * 열린 창(모달·시트·사진 보기)을 브라우저 뒤로 가기(아이폰 스와이프 포함)로 닫는다.
  * 열 때 같은 주소로 기록을 하나 쌓고, 뒤로 가기가 오면 페이지 대신 창만 닫는다. 버튼으로 닫으면 쌓은 기록을 되돌린다
  */
-export function useCloseOnBack(onClose: () => void, restoreOnUnmount = true) {
+export function useCloseOnBack(onClose: () => void, restoreOnUnmount = true, canClose?: () => boolean, enabled = true) {
   const close = useRef(onClose); close.current = onClose;
+  const allowed = useRef(canClose); allowed.current = canClose;
   const restore = useRef(restoreOnUnmount); restore.current = restoreOnUnmount;
   useEffect(() => {
+    if (!enabled) return;
     const id = Math.random().toString(36).slice(2); let popped = false;
     window.history.pushState({ ...(window.history.state ?? {}), sdModal: id }, '');
-    const onPop = () => { popped = true; close.current(); };
+    const onPop = () => {
+      // 요청 중 뒤로 가기는 같은 시트 기록을 복원해 화면과 blocker를 유지합니다.
+      if (allowed.current && !allowed.current()) { window.history.pushState({ ...(window.history.state ?? {}), sdModal: id }, ''); return; }
+      popped = true; close.current();
+    };
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('popstate', onPop);
@@ -250,13 +256,14 @@ function slideAwayCopy(sheet: HTMLElement | null) {
   copy.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${window.innerHeight - rect.top}px)` }], options).finished.catch(() => {}).finally(() => { scrim.remove(); copy.remove(); });
 }
 /** 아래에서 올라오는 창(Astryx BottomSheet). Esc, 바깥 누르기, 아래로 밀기, 뒤로 가기로 닫히고 닫으면 포커스가 연 버튼으로 돌아간다 */
-function Sheet({ label, onClose, restoreOnUnmount = true, padding, children }: { label: string; onClose: () => void; restoreOnUnmount?: boolean; padding: 4 | 5; children: ReactNode }) {
+function Sheet({ label, onClose, closeDisabled = false, closeOnBack = true, restoreOnUnmount = true, padding, children }: { closeDisabled?: boolean; closeOnBack?: boolean; label: string; onClose: () => void; restoreOnUnmount?: boolean; padding: 4 | 5; children: ReactNode }) {
   // 닫기(X, Esc, 바깥 누르기, 아래로 끌기, 뒤로 가기)는 먼저 시트를 내려 보내고, 다 내려간 뒤 부모에게 알린다
   const [open, setOpen] = useState(true);
+  const disabledClose = useRef(closeDisabled); disabledClose.current = closeDisabled;
   const closing = useRef(false), done = useRef(onClose); done.current = onClose;
   const panel = useRef<HTMLDivElement>(null);
   const requestClose = useRef(() => {
-    if (closing.current) return; closing.current = true;
+    if (disabledClose.current || closing.current) return; closing.current = true;
     // 시트가 다 내려가 dialog가 실제로 닫히는 순간(close 이벤트) 알린다. 이벤트가 오지 않을 때를 대비해 시간으로도 한 번 더 확인한다
     let finished = false; const finish = () => { if (finished) return; finished = true; done.current(); };
     const dialog = panel.current?.closest('dialog');
@@ -264,7 +271,7 @@ function Sheet({ label, onClose, restoreOnUnmount = true, padding, children }: {
     dialog.addEventListener('close', finish, { once: true });
     setOpen(false); setTimeout(finish, SHEET_EXIT_MS + 400);
   }).current;
-  useCloseOnBack(requestClose, restoreOnUnmount);
+  useCloseOnBack(requestClose, restoreOnUnmount, () => !disabledClose.current, closeOnBack);
   const opener = useFocusReturn();
   // 페이지가 시트를 바로 지울 때(시트 안 "취소", 처리 뒤 닫기, 화면 이동 등)도 내려가는 움직임을 보여 준다:
   // 지워지기 직전 시트 판을 그림만 복제해(누를 수 없고 읽히지 않음) 같은 자리에서 아래로 내려 보내고 지운다
@@ -309,8 +316,8 @@ export function Unavailable({ message = '접근할 수 없는 화면입니다.' 
 export function Loading({ text = '확인하고 있어요…' }: { text?: string }) { return <div className="muted flex items-center justify-center gap-2 py-10 text-label"><Info size={16}/>{text}</div>; }
 
 /** 바텀시트 — 상단 모서리 28, 손잡이, 뒤 배경 어둡게(Astryx BottomSheet) */
-export function BottomSheet({ title, children, onClose }: { title?: string; children: ReactNode; onClose: () => void }) {
-  return <Sheet label={title ?? '선택'} onClose={onClose} padding={4}>{title && <div className="-mx-4 mb-4 mt-1 flex items-center justify-between border-b border-line px-4 pb-3"><h2 className="text-headline font-bold">{title}</h2><SheetCloseButton onClose={onClose} className="-mr-3 grid h-11 w-11 place-items-center" iconClassName="muted"/></div>}{children}</Sheet>;
+export function BottomSheet({ title, children, onClose, closeDisabled, closeOnBack }: { closeDisabled?: boolean; closeOnBack?: boolean; title?: string; children: ReactNode; onClose: () => void }) {
+  return <Sheet label={title ?? '선택'} onClose={onClose} closeDisabled={closeDisabled} closeOnBack={closeOnBack} padding={4}>{title && <div className="-mx-4 mb-4 mt-1 flex items-center justify-between border-b border-line px-4 pb-3"><h2 className="text-headline font-bold">{title}</h2><SheetCloseButton onClose={onClose} className="-mr-3 grid h-11 w-11 place-items-center" iconClassName="muted"/></div>}{children}</Sheet>;
 }
 
 /** 수량 증감 — 계정당 최대 수 적용 */
@@ -347,8 +354,9 @@ function CenterDialog({ title, onDismiss, dismissOnBackdrop = false, children }:
 export const LEAVE_MESSAGE = '지금 나가면 작성 중인 내용이 사라져요.';
 /** 주소 검색처럼 입력을 맡겨 두고 다녀오는 화면(돌아오면 입력이 이어진다) */
 const LEAVE_OK = ['/address-search'];
+type LeaveRenderer = (actions: { onLeave: () => void; onStay: () => void }) => ReactNode;
 type LeaveActions = { onSave?: () => void | Promise<void>; onDelete?: () => void | Promise<void> };
-type LeaveGuard = LeaveActions & { dirty: boolean; bypass: boolean; message?: string; allow?: (pathname: string) => boolean; onLeave?: () => void };
+type LeaveGuard = LeaveActions & { renderConfirm?: LeaveRenderer; dirty: boolean; bypass: boolean; message?: string; allow?: (pathname: string) => boolean; onLeave?: () => void };
 /** 지금 화면에 걸린 작성 중 표시. react-router는 막는 함수(useBlocker)를 하나만 지원해서, 화면들은 여기에 등록하고 LeaveGuardHost 하나가 막는다 */
 const leaveGuards = new Set<LeaveGuard>();
 const stopping = (next: string, current: string) => { if (next === current || LEAVE_OK.includes(next)) return undefined; return [...leaveGuards].reverse().find(g => g.dirty && !g.bypass && !g.allow?.(next)); };
@@ -361,9 +369,9 @@ const stopping = (next: string, current: string) => { if (next === current || LE
  * 계속 작성이면 주소와 입력이 그대로 남는다
  */
 /** onLeave: 확인창에서 나가기를 골랐을 때만(새로고침, 단계 이동, 앱 종료는 아님) 이동 뒤에 부른다. 예: 판매 등록 초안 지우기 */
-export function useLeaveGuard(dirty: boolean, { message, allow, onLeave, onSave, onDelete }: LeaveActions & { message?: string; allow?: (pathname: string) => boolean; onLeave?: () => void } = {}) {
+export function useLeaveGuard(dirty: boolean, { message, allow, onLeave, onSave, onDelete, renderConfirm }: LeaveActions & { renderConfirm?: LeaveRenderer; message?: string; allow?: (pathname: string) => boolean; onLeave?: () => void } = {}) {
   const [guard] = useState<LeaveGuard>(() => ({ dirty, bypass: false }));
-  guard.dirty = dirty; guard.message = message; guard.allow = allow; guard.onLeave = onLeave; guard.onSave = onSave; guard.onDelete = onDelete;
+  guard.renderConfirm = renderConfirm; guard.dirty = dirty; guard.message = message; guard.allow = allow; guard.onLeave = onLeave; guard.onSave = onSave; guard.onDelete = onDelete;
   useEffect(() => { leaveGuards.add(guard); return () => { leaveGuards.delete(guard); }; }, [guard]);
   useEffect(() => {
     if (!dirty) return;
@@ -380,6 +388,8 @@ export function LeaveGuardHost() {
   const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }: { currentLocation: { pathname: string }; nextLocation: { pathname: string } }) => {
     const g = stopping(nextLocation.pathname, currentLocation.pathname); blocking.current = g; if (g) setMessage(g.message); return !!g;
   }, []));
+  // 결제 화면도 같은 blocker를 사용해 확인창 중복을 막습니다.
+  if (blocker.state === 'blocked' && blocking.current?.renderConfirm) return blocking.current.renderConfirm({ onLeave: () => blocker.proceed(), onStay: () => blocker.reset() });
   return blocker.state === 'blocked' ? <ConfirmLeave message={message} onSave={blocking.current?.onSave ? async () => { await blocking.current?.onSave?.(); blocker.proceed?.(); } : undefined} onDelete={blocking.current?.onDelete ? async () => { await blocking.current?.onDelete?.(); blocker.proceed?.(); } : undefined} onLeave={() => { const g = blocking.current; blocker.proceed(); g?.onLeave?.(); }} onStay={() => blocker.reset()}/> : null;
 }
 
