@@ -31,7 +31,7 @@ const BILLING_NONE = { subscriptionId: null, state: 'NONE', autoRenew: false, pe
 const CONFIG = { clientKey: 'test_ck_x', planVersion: 'monthly-v1', amount: 4900, currency: 'KRW', termsVersion: 'recurring-v1', successUrl: 'https://stockdrop.cloud/membership/billing/success', failUrl: 'https://stockdrop.cloud/membership/billing/fail' };
 const checkout = (o: Record<string, unknown> = {}) => ({ orderId: ORDER, orderNumber: 'SD-' + ORDER, version: 2, state: 'HELD', delivery: null, productId: P1, sellerId: 'seller-x', productName: '코튼 데일리 셔츠', brandOrStore: '아틀리에 노트', items, address, unitPrice: 50000, shippingFee: 3000, originalShippingFee: 3000, membershipShippingDiscount: 3000, effectiveShippingFee: 0, totalAmount: 47000, itemsAmount: 50000, couponIssueId: C1, couponState: 'LOCKED', couponRejectCode: null, couponDiscount: 3000, dispatchBusinessDays: 2, expiresAt: iso(Date.now() + 300_000), serverTime: iso(Date.now()), paymentAttemptId: null, confirmedAt: null, carrier: null, trackingNumber: null, purchaseConfirmedAt: null, failureCode: null, termsVersion: 'v1', ...o });
 
-interface Server { cancelStatus?: number; cancelNetwork?: boolean; cancelPosts?: number; readsAfterCancel?: number; seller?: boolean; campaignProduct?: string; membership: unknown; billing: unknown; consent: boolean; mine: Record<string, unknown[]>; applicable: unknown[]; checkout: Record<string, unknown>; orderDetail?: Record<string, unknown>; aiEvents: { name: string; productId?: string; couponIssueId?: string; promotionId?: string; clientEventId: string }[]; created: Record<string, unknown>[]; claims: number; cancels: number; refreshes: number; alerts: string[]; product?: Record<string, unknown>; sessions: { key: string | null; body: Record<string, unknown> }[]; completions: { key: string | null; body: Record<string, unknown>; url: string }[]; withdraws: number; sessionError?: string; afterComplete?: () => void }
+interface Server { cancelDelay?: number; checkoutNetworkOnce?: boolean; auxHang?: boolean; cancelStatus?: number; cancelNetwork?: boolean; cancelPosts?: number; readsAfterCancel?: number; seller?: boolean; campaignProduct?: string; membership: unknown; billing: unknown; consent: boolean; mine: Record<string, unknown[]>; applicable: unknown[]; checkout: Record<string, unknown>; orderDetail?: Record<string, unknown>; aiEvents: { name: string; productId?: string; couponIssueId?: string; promotionId?: string; clientEventId: string }[]; created: Record<string, unknown>[]; claims: number; cancels: number; refreshes: number; alerts: string[]; product?: Record<string, unknown>; sessions: { key: string | null; body: Record<string, unknown> }[]; completions: { key: string | null; body: Record<string, unknown>; url: string }[]; withdraws: number; sessionError?: string; afterComplete?: () => void }
 const server = (o: Partial<Server> = {}): Server => ({ membership: membership(), billing: null, consent: true, mine: { AVAILABLE: [coupon(C1), coupon(C2, { name: '첫 구매 쿠폰', amount: 1000, validUntil: iso(Date.now() + 30 * 86_400_000) }), coupon(C3, { name: '가을 쿠폰', amount: 5000, status: 'LOCKED' })], USED: [coupon('u1', { status: 'USED' })], EXPIRED: [] }, applicable: [{ coupon: coupon(C1), estimatedDiscount: 3000 }, { coupon: coupon(C2, { name: '첫 구매 쿠폰', amount: 1000 }), estimatedDiscount: 1000 }], checkout: checkout(), aiEvents: [], created: [], claims: 0, cancels: 0, refreshes: 0, alerts: [], sessions: [], completions: [], withdraws: 0, ...o });
 
 async function serve(page: Page, sv: Server) {
@@ -40,6 +40,7 @@ async function serve(page: Page, sv: Server) {
     const url = new URL(route.request().url()), path = url.pathname.replace(/^\/pg/, ''), method = route.request().method();
     const body = () => route.request().postDataJSON() as Record<string, unknown>;
     let data: unknown = {}, status = 200;
+    if (sv.auxHang && sv.cancelPosts && (path.endsWith('/coupons/me') || path.endsWith(`/v1/products/${P1}`))) return;
     if (path.endsWith('/auth/csrf')) data = { headerName: 'X-CSRF', token: 'csrf' };
     else if (path.endsWith('/auth/login') || path.endsWith('/auth/refresh')) { if (path.endsWith('/refresh')) sv.refreshes++; data = { accessToken: 'test-token', accountId: ACC, roles: sv.seller ? ['BUYER', 'SELLER'] : ['BUYER'], expiresAt: '2030-01-01T00:00:00Z', tokenType: 'Bearer' }; }
     else if (path.endsWith('/accounts/me')) data = { id: ACC, name: '김민지', roles: sv.seller ? ['BUYER', 'SELLER'] : ['BUYER'] };
@@ -64,6 +65,7 @@ async function serve(page: Page, sv: Server) {
     else if (path.endsWith('/v1/orders') && method === 'POST') { sv.created.push(body()); status = 202; data = sv.checkout; }
     else if (path.endsWith(`/orders/${ORDER}/cancellation`) && method === 'POST') {
       sv.cancelPosts = (sv.cancelPosts ?? 0) + 1;
+      if (sv.cancelDelay) await new Promise(resolve => setTimeout(resolve, sv.cancelDelay));
       if (sv.cancelNetwork) { await route.abort(); return; }
       status = sv.cancelStatus ?? 202;
       if (status === 409) sv.checkout = checkout({ state: 'STARTING_PAYMENT', version: 3, paymentAttemptId: 'attempt' });
@@ -71,6 +73,7 @@ async function serve(page: Page, sv: Server) {
       data = sv.checkout;
     }
     else if (path.endsWith(`/orders/${ORDER}/checkout`)) {
+      if (sv.checkoutNetworkOnce && sv.checkout.state === 'RELEASING_STOCK') { sv.checkoutNetworkOnce = false; await route.abort(); return; }
       if (sv.checkout.state === 'RELEASING_STOCK' && (sv.readsAfterCancel = (sv.readsAfterCancel ?? 0) + 1) >= 2) sv.checkout = checkout({ state: 'FAILED', failureCode: 'BUYER_CANCELED', version: 4 });
       data = sv.checkout;
     }
@@ -106,6 +109,8 @@ for (const width of [320, 390]) test.describe(`${width}px`, () => {
     await expect(page).toHaveURL(/#\/$/); expect(sv.cancelPosts).toBe(1);
     const holds = await page.evaluate(() => JSON.parse(localStorage.getItem('stockdrop:v1:live')!).holds);
     expect(holds.find((h: { id: string }) => h.id === ORDER)).toBeUndefined();
+    await page.goto(`/#/product/${P1}`); await expect(page.getByRole('button', { name: /선착순 구매하기/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /결제 이어하기/ })).toHaveCount(0);
   });
 for (const code of ['PAY_PROCESS_CANCELED', 'USER_CANCEL']) test(`토스 취소 귀환 ${code}`, async ({ page }) => {
   const sv = server(); await serve(page, sv); await login(page, `/payments/toss/fail?orderId=SD-${ORDER}&code=${code}`);
@@ -143,5 +148,35 @@ test('이미 승인 요청을 보낸 주문은 취소를 표시하지 않는다'
   await page.addInitScript(order => localStorage.setItem('stockdrop:toss-sent', JSON.stringify({ [order]: { paymentKey: 'pk', requestKey: 'rk', done: false } })), ORDER);
   const sv = server(); await serve(page, sv); await login(page, `/checkout/${ORDER}`);
   await page.getByRole('button', { name: '이전 화면', exact: true }).click(); await expect(page).toHaveURL(/#\/$/); await expect(sheet(page)).toHaveCount(0); expect(sv.cancelPosts ?? 0).toBe(0);
+});
+
+test('취소 요청 중 닫기와 뒤로 가기를 막고 실패 후 재시도한다', async ({ page }) => {
+  const sv = server({ cancelDelay: 2000, cancelNetwork: true }); await serve(page, sv); await login(page, `/checkout/${ORDER}`);
+  await page.getByRole('button', { name: '이전 화면', exact: true }).click(); await sheet(page).getByRole('button', { name: '주문 취소하고 나가기' }).click();
+  await expect(sheet(page).getByRole('status').filter({ hasText: '취소하고 있어요' })).toBeVisible(); await sheet(page).getByRole('button', { name: '닫기', exact: true }).click(); await page.goBack();
+  await expect(sheet(page)).toBeVisible(); await expect(sheet(page).getByRole('button', { name: '다시 시도' })).toBeVisible();
+  sv.cancelDelay = 0; sv.cancelNetwork = false; await sheet(page).getByRole('button', { name: '다시 시도' }).click(); await expect(page).toHaveURL(/#\/$/);
+});
+test('토스 귀환 취소 접수 뒤 조회 오류도 시트에서 재시도한다', async ({ page }) => {
+  const sv = server({ checkoutNetworkOnce: true }); await serve(page, sv); await login(page, `/payments/toss/fail?orderId=SD-${ORDER}&code=USER_CANCEL`);
+  await sheet(page).getByRole('button', { name: '주문 취소하고 나가기' }).click(); await expect(sheet(page).getByRole('button', { name: '다시 시도' })).toBeVisible();
+  await sheet(page).getByRole('button', { name: '다시 시도' }).click(); await expect(page).toHaveURL(new RegExp(`product/${P1}`));
+});
+test('쿠폰과 상품 보조 조회가 멈춰도 완료된 취소는 나간다', async ({ page }) => {
+  const sv = server({ auxHang: true }); await serve(page, sv); await login(page, `/checkout/${ORDER}`);
+  await page.getByRole('button', { name: '이전 화면', exact: true }).click(); await sheet(page).getByRole('button', { name: '주문 취소하고 나가기' }).click();
+  await expect(page).toHaveURL(/#\/$/);
+});
+test('결제 성공 귀환은 취소 시트 없이 주문으로 이동한다', async ({ page }) => {
+  const sv = server({ checkout: checkout({ state: 'CONFIRMED', version: 5, confirmedAt: iso(Date.now()) }) }); await serve(page, sv);
+  await login(page, `/payments/toss/success?paymentKey=pk&orderId=SD-${ORDER}&amount=47000`);
+  await expect(page).toHaveURL(new RegExp(`orders/${ORDER}`)); await expect(sheet(page)).toHaveCount(0); expect(sv.cancelPosts ?? 0).toBe(0);
+});
+test('브라우저 뒤로 가기도 주문 취소를 확인한다', async ({ page }) => {
+  const sv = server(); await serve(page, sv); await login(page, `/product/${P1}`);
+  await page.getByRole('button', { name: /선착순 구매하기/ }).click(); const option = page.getByRole('dialog');
+  await option.getByRole('button', { name: '오프화이트 / M 수량 추가' }).click(); await option.getByRole('button', { name: '구매하기', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`checkout/${ORDER}`)); await page.goBack(); await expect(sheet(page)).toBeVisible();
+  await sheet(page).getByRole('button', { name: '주문 취소하고 나가기' }).click(); await expect(page).toHaveURL(new RegExp(`product/${P1}`));
 });
 });

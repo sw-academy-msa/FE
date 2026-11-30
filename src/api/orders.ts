@@ -161,4 +161,4 @@ export function mergeOrderList(s: State, items: OrderListItemDto[]) {
 }
 
 /** POST 결제 전 취소: 202는 반환 완료가 아니므로 checkout으로 종료를 확인합니다. */
-export const cancelOrder = (id: string) => api.post<OrderCommandDto>(`/v1/orders/${enc(id)}/cancellation`, undefined, { service: purchase });
+export const cancelOrder = (id: string, signal?: AbortSignal) => api.post<OrderCommandDto>(`/v1/orders/${enc(id)}/cancellation`, undefined, { service: purchase, signal });

@@ -22,3 +22,14 @@ describe('결제 전 취소', () => {
     expect(update).toHaveBeenCalledWith(dto('STARTING_PAYMENT'));
   });
 });
+
+it('마지막 15번째 조회가 종료 상태면 정상 완료한다', async () => {
+  let count = 0;
+  const deps = { cancelOrder: vi.fn().mockResolvedValue(dto('RELEASING_STOCK')), getCheckout: vi.fn(async () => dto(++count === 15 ? 'FAILED' : 'RELEASING_STOCK')), sleep: vi.fn() };
+  await expect(cancelBeforePayment('o', vi.fn(), deps)).resolves.toBeUndefined(); expect(count).toBe(15);
+});
+it('응답이 없는 취소 요청은 제한시간 뒤 다시 시도할 수 있다', async () => {
+  vi.useFakeTimers();
+  const result = expect(cancelBeforePayment('o', vi.fn(), { cancelOrder: vi.fn(() => new Promise<OrderCommandDto>(() => {})), getCheckout: vi.fn(), sleep: vi.fn() })).rejects.toThrow('연결이 늦어지고');
+  await vi.advanceTimersByTimeAsync(5000); await result; vi.useRealTimers();
+});
