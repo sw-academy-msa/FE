@@ -60,6 +60,37 @@ const noOverflow = async (page: Page) => expect(await page.evaluate(() => docume
 const shot = async (page: Page, name: string, fullPage = true) => { if (SHOTS) { await expect(page.locator('[data-sheet-copy]')).toHaveCount(0); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage, animations: 'disabled' }); } };
 const sheet = (page: Page, name: string) => page.getByRole('dialog', { name });
 
+test('쿠폰교체: 캠페인 조회 지연과 실패 중에는 생성하지 않고 재시도로 안내를 확인한다', async ({ page }) => {
+  test.skip(FLAG_OFF, '플래그 켬 서버 전용');
+  const sv = server(); await serve(page, sv);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let first = true;
+  await page.route(/\/admin\/coupons\/campaigns(?:\?|$)/, async route => {
+    if (route.request().method() !== 'GET' || !first) return route.fallback();
+    first = false;
+    await waiting;
+    await route.fulfill({ status: 500, json: { code: 'COMMON_INTERNAL_SERVER_ERROR', message: '조회 실패' } });
+  });
+  await login(page);
+  await page.getByRole('button', { name: '쿠폰 관리' }).click();
+  await page.getByRole('button', { name: '캠페인 만들기' }).click();
+  const form = sheet(page, '캠페인 만들기');
+  await form.getByRole('button', { name: '맞춤형', exact: true }).click();
+  await form.getByRole('radio', { name: /맞춤 10%/ }).click();
+  await form.getByRole('button', { name: '판매 오픈', exact: true }).click();
+  await form.getByRole('textbox', { name: '예산' }).fill('100');
+  await expect(form.getByRole('button', { name: '만들기', exact: true })).toBeDisabled();
+  await expect(form.getByText('기존 캠페인 확인이 끝나야 만들 수 있어요.')).toBeVisible();
+  release();
+  await expect(form.getByRole('button', { name: '다시 시도', exact: true })).toBeVisible();
+  await expect(form.getByRole('button', { name: '만들기', exact: true })).toBeDisabled();
+  expect(sv.posts).toHaveLength(0);
+  await form.getByRole('button', { name: '다시 시도', exact: true }).click();
+  await expect(form.getByText('기존 캠페인은 보관되고 새 캠페인으로 바뀌어요.', { exact: false })).toBeVisible();
+  await expect(form.getByRole('button', { name: '만들기', exact: true })).toBeEnabled();
+});
+
 test('쿠폰교체: 일시정지 안내 후 보관 표시와 발급 내역을 유지한다', async ({ page }) => {
   test.skip(FLAG_OFF, '플래그 켬 서버 전용');
   const sv = server();
@@ -138,7 +169,7 @@ test('쿠폰교체: 정의 종료 전에 되돌릴 수 없음과 연결된 진�
   expect(sv.posts).toHaveLength(0);
 });
 
-test('상품을 검색해 고른 캠페인은 PRODUCT 정의와 링크만 제공하고 선택 해제가 가능하다', async ({ page, context }) => {
+test('상품을 검색해 고른 캠페인은 PRODUCT 정의와 링크만 제공하고 선택 해제가 가능하다', async ({ page, context, browserName }) => {
   test.skip(FLAG_OFF, '플래그 켬 서버 전용');
   const sv = server();
   sv.products = [{ id: '10000000-0000-4000-8000-000000000001', name: '광고용 셔츠', sellerId: 'seller-1', status: 'APPROVED', startsAt: '2026-11-25T00:00:00Z', endsAt: '2026-12-01T00:00:00Z', totalQuantity: 10, soldQuantity: 1, version: 1 }, { id: 'ended', name: '종료 상품', status: 'APPROVED', endsAt: '2026-11-01T00:00:00Z' }, { id: 'sold', name: '품절 상품', status: 'APPROVED', endsAt: '2026-12-01T00:00:00Z', totalQuantity: 1, soldQuantity: 1 }];
@@ -174,7 +205,7 @@ test('상품을 검색해 고른 캠페인은 PRODUCT 정의와 링크만 제공
   const link = 'https://stockdrop.cloud/#/product/10000000-0000-4000-8000-000000000001?campaign=PRODUCT_LINK';
   await expect(page.getByText(link, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '알림 보내기', exact: true })).toHaveCount(0);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: '링크 복사' }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await page.getByRole('button', { name: '활성화', exact: true }).click();

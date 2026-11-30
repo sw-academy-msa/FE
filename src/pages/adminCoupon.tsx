@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Badge, Button, Chip, ErrorBox, Field, InfoRow, LiveStatus, Modal, Toggle, useToast } from '../components/ui';
 import { useApi } from '../api/hooks';
+import type { AsyncState } from '../api/hooks';
 import { couponConditionLabel, couponDiscountLabel } from '../api/coupons';
 import type { CampaignDto, CouponDefinitionDto } from '../api/coupons';
 import { activateCampaign, adminActionError, adminCouponError, campaignRequest, campaignStatusLabel, createCampaign, createCouponDefinition, DEFAULT_DEFINITION, definitionRequest, definitionsFor, definitionStatusLabel, getCampaignStats, KIND_FULL, KIND_LABEL, listCampaigns, listCouponDefinitions, localInput, pauseCampaign, retireCouponDefinition, RULE_LABEL, RULES } from '../api/adminCoupons';
@@ -57,7 +58,7 @@ function AdminCoupons() {
     <Button className="mt-4 w-full" onClick={() => setSheet(tab === 'campaigns' ? 'campaign' : 'definition')}>{tab === 'campaigns' ? '캠페인 만들기' : '쿠폰 정의 만들기'}</Button>
     <p className="muted mt-3 text-caption leading-relaxed">일시정지, 활성화, 정의 종료는 영향 설명이 있는 확인 시트를 거쳐요.</p>
     {sheet === 'definition' && <DefinitionSheet onClose={() => setSheet('')} onCreated={() => { defs.reload(); setTab('definitions'); }}/>}
-    {sheet === 'campaign' && <CampaignSheet definitions={defs.data ?? []} campaigns={campaigns.data ?? []} definitionsLoading={defs.loading} onClose={() => setSheet('')} onCreated={() => { campaigns.reload(); setTab('campaigns'); }}/>}
+    {sheet === 'campaign' && <CampaignSheet definitions={defs.data ?? []} campaigns={campaigns} definitionsLoading={defs.loading} onClose={() => setSheet('')} onCreated={() => { campaigns.reload(); setTab('campaigns'); }}/>}
   </div>;
 }
 
@@ -209,7 +210,7 @@ function DefinitionSheet({ onClose, onCreated }: { onClose: () => void; onCreate
 }
 
 const KINDS: CampaignKind[] = ['CLAIM', 'TARGETED', 'MEMBER'];
-function CampaignSheet({ definitions, campaigns, definitionsLoading, onClose, onCreated }: { definitions: CouponDefinitionDto[]; campaigns: CampaignDto[]; definitionsLoading: boolean; onClose: () => void; onCreated: () => void }) {
+function CampaignSheet({ definitions, campaigns, definitionsLoading, onClose, onCreated }: { definitions: CouponDefinitionDto[]; campaigns: AsyncState<CampaignDto[]>; definitionsLoading: boolean; onClose: () => void; onCreated: () => void }) {
   const toast = useToast();
   const [pickProduct, setPickProduct] = useState(false), [product, setProduct] = useState<Product>();
   const [f, setF] = useState<CampaignForm>(() => { const now = Date.now(); return { kind: 'CLAIM', definitionId: '', ruleCode: '', code: '', totalBudget: '', startsAt: localInput(now), endsAt: localInput(now + 30 * 86_400_000), demo: false }; });
@@ -226,9 +227,11 @@ function CampaignSheet({ definitions, campaigns, definitionsLoading, onClose, on
     setErrors(e => { const n = { ...e }; for (const k of Object.keys(v)) delete n[k]; if (codeChanged) delete n.code; return n; });
   };
   const options = definitionsFor(f.kind, definitions, f.productId);
+  const campaignsReady = campaigns.data !== undefined && !campaigns.loading && !campaigns.error;
   const radio = (on: boolean) => <span className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border-2 ${on ? 'border-ink bg-ink' : 'border-line'}`}/>;
   const submit = async () => {
     if (busy) return; setMessage('');
+    if (f.kind === 'TARGETED' && !campaignsReady) return;
     const r = campaignRequest(f, definitions); setErrors(r.errors); if (!r.body) return;
     setBusy(true);
     try { await createCampaign(r.body); toast('캠페인을 만들었어요. 활성화하면 발급을 시작해요.'); onCreated(); onClose(); }
@@ -256,9 +259,10 @@ function CampaignSheet({ definitions, campaigns, definitionsLoading, onClose, on
       <Field label="끝" required error={errors.endsAt}><DateInput label="캠페인 끝" value={f.endsAt} onChange={v => set({ endsAt: v })}/></Field>
       {f.kind === 'TARGETED' && <div className="flex items-center justify-between gap-4"><div><p className="text-body">시연용</p><p className="muted mt-1 text-caption leading-relaxed">켜면 시연 이벤트와 허용된 시연 계정에만 발급돼요.</p></div><Toggle label="시연용" checked={f.demo} onChange={v => set({ demo: v })}/></div>}
       <p className="muted text-caption leading-relaxed">만들면 준비 상태예요. 목록에서 활성화해야 발급을 시작해요.</p>
-      {replacesPausedCampaign(f, campaigns) && <p role="status" className="rounded-inner bg-soft p-3.5 text-label leading-relaxed">기존 캠페인은 보관되고 새 캠페인으로 바뀌어요. 이미 발급한 쿠폰과 발급 내역은 그대로 남아요.</p>}
+      {f.kind === 'TARGETED' && !campaignsReady && <div><p className="muted text-label">기존 캠페인 확인이 끝나야 만들 수 있어요.</p><LiveStatus state={campaigns}/></div>}
+      {campaignsReady && replacesPausedCampaign(f, campaigns.data ?? []) && <p role="status" className="rounded-inner bg-soft p-3.5 text-label leading-relaxed">기존 캠페인은 보관되고 새 캠페인으로 바뀌어요. 이미 발급한 쿠폰과 발급 내역은 그대로 남아요.</p>}
       <ErrorBox message={message}/>
-      <div className="space-y-2"><Button className="w-full" disabled={busy} onClick={() => void submit()}>{busy ? '만드는 중…' : '만들기'}</Button><Button outline closeSheet className="w-full">취소</Button></div>
+      <div className="space-y-2"><Button className="w-full" disabled={busy || (f.kind === 'TARGETED' && !campaignsReady)} onClick={() => void submit()}>{busy ? '만드는 중…' : '만들기'}</Button><Button outline closeSheet className="w-full">취소</Button></div>
     </div>}
   </Modal>;
 }
