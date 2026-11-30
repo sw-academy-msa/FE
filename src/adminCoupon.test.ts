@@ -4,7 +4,7 @@ const mem = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) });
 vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {}, localStorage: globalThis.localStorage });
-const { adminCouponError, campaignRequest, campaignStatusLabel, DEFAULT_DEFINITION, definitionRequest, definitionsFor } = await import('./api/adminCoupons');
+const { adminCouponError, adminActionError, isArchivedCampaign, replacesPausedCampaign, campaignRequest, campaignStatusLabel, DEFAULT_DEFINITION, definitionRequest, definitionsFor } = await import('./api/adminCoupons');
 const { ApiError } = await import('./api/client');
 
 const def = (o: Record<string, unknown> = {}) => ({ id: 'd-all', name: '회원 전용', discountType: 'AMOUNT', amount: 3000, rateBps: null, maxDiscount: null, minItemsAmount: 10000, scope: 'ALL', status: 'ACTIVE', version: 1, ...o });
@@ -62,6 +62,26 @@ describe('캠페인 요청', () => {
 });
 
 describe('서버 오류', () => {
+  it('생성 충돌과 활성화 거절은 이유를 표시하고 모르는 코드는 기존 문구를 쓴다', () => {
+    expect(adminCouponError(new ApiError('충돌', 409, 'CAMPAIGN_CODE_IN_USE'), 'campaign', 'TARGETED').fields.code).toBe('진행 중인 같은 규칙의 캠페인이 있어요. 먼저 일시정지해 주세요.');
+    expect(adminCouponError(new ApiError('충돌', 409, 'CAMPAIGN_CODE_IN_USE'), 'campaign', 'CLAIM').fields.code).toContain('다른 코드');
+    expect(adminActionError(new ApiError('x', 409, 'CAMPAIGN_ARCHIVED'))).toContain('보관된 캠페인');
+    expect(adminActionError(new ApiError('x', 409, 'CAMPAIGN_DEFINITION_RETIRED'))).toBe('종료된 쿠폰 정의를 쓰는 캠페인이에요. 새 캠페인을 만들어 주세요.');
+    expect(adminActionError(new ApiError('기존 문구', 409, 'UNKNOWN'))).toBe('기존 문구');
+    expect(adminCouponError(new ApiError('기존 문구', 409, 'UNKNOWN'), 'campaign').message).toBe('기존 문구');
+  });
+  it('규칙과 시연 여부가 다른 맞춤형은 보관이고 같은 코드의 일시정지만 교체 안내한다', () => {
+    const c = { kind: 'TARGETED', code: 'SALE_OPEN_NORMAL', demo: false, status: 'PAUSED' };
+    expect(isArchivedCampaign(c as never)).toBe(false);
+    expect(isArchivedCampaign({ ...c, code: 'OLD_123' } as never)).toBe(true);
+    expect(isArchivedCampaign({ ...c, demo: true } as never)).toBe(true);
+    expect(isArchivedCampaign({ ...c, kind: 'CLAIM', code: 'CUSTOM' } as never)).toBe(false);
+    const f = { ...campaign, kind: 'TARGETED', code: c.code };
+    expect(replacesPausedCampaign(f as never, [c] as never)).toBe(true);
+    expect(replacesPausedCampaign(f as never, [{ ...c, status: 'ACTIVE' }] as never)).toBe(false);
+    expect(replacesPausedCampaign(f as never, [{ ...c, code: 'SALE_OPEN_DEMO' }] as never)).toBe(false);
+    expect(replacesPausedCampaign(campaign, [c] as never)).toBe(false);
+  });
   it('400 violations는 칸으로(request. 접두어 제거)', () => {
     const e = new ApiError('요청값이 올바르지 않습니다.', 400, 'COMMON_INVALID_REQUEST', 't', [{ field: 'code', message: '형식이 올바르지 않습니다.' }]);
     expect(adminCouponError(e, 'campaign')).toEqual({ fields: { code: '형식이 올바르지 않습니다.' }, message: '' });
