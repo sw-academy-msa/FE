@@ -523,17 +523,19 @@ function sellerOf(s: ReturnType<typeof useStore>, sellerId: string): { name: str
 }
 export function AdminProductListPage() {
   const s = useStore(), user = activeUser(s);
-  // 심사 대기/승인 완료 탭은 주소에 남겨 상세를 보고 돌아와도 유지한다
-  const [params, setParams] = useSearchParams(); const tab: 'pending' | 'approved' = params.get('tab') === 'approved' ? 'approved' : 'pending';
-  const setTab = (t: 'pending' | 'approved') => { const next = new URLSearchParams(params); if (t === 'approved') next.set('tab', t); else next.delete('tab'); setParams(next, { replace: true }); };
+  // 심사 대기/승인 완료/반려 탭은 주소에 남겨 상세를 보고 돌아와도 유지한다
+  type Tab = 'pending' | 'approved' | 'rejected';
+  const [params, setParams] = useSearchParams(); const tabParam = params.get('tab'); const tab: Tab = tabParam === 'approved' || tabParam === 'rejected' ? tabParam : 'pending';
+  const setTab = (t: Tab) => { const next = new URLSearchParams(params); if (t !== 'pending') next.set('tab', t); else next.delete('tab'); setParams(next, { replace: true }); };
   const kind = params.get('kind') === 'revision' ? 'revision' : 'new'; // 신규 / 수정 심사 탭
   const revisions = useRevisionQueue(user.admin);
   useLive(sig => user.admin ? listAdminApplications({ status: 'APPROVED' }, sig) : Promise.resolve([]), mergeAdminApplications, [user.admin]); // 판매자 이름(승인된 입점 신청)
   const live = useLive(async sig => user.admin ? (await Promise.all((['IN_REVIEW', 'REJECTED', 'APPROVED'] as const).map(st => listAdminProductReviews(st, sig)))).flat() : [], mergeAdminProductList, [user.admin]);
   if (!user.admin) return <Unavailable message="운영자만 사용할 수 있습니다."/>;
-  const products = s.products.filter(p => tab === 'pending' ? !p.published : p.published);
-  const pendingCount = s.products.filter(p => !p.published).length;
-  const approvedCount = s.products.filter(p => p.published).length;
+  const tabOf = (p: typeof s.products[number]): Tab => p.published ? 'approved' : p.rejectionReason ? 'rejected' : 'pending';
+  const products = s.products.filter(p => tabOf(p) === tab);
+  const countOf = (t: Tab) => s.products.filter(p => tabOf(p) === t).length;
+  const pendingCount = countOf('pending');
   return (
     <div>
       <Header title="판매 심사 목록" subtitle="상품 · 판매 정보와 물품 상태를 확인하고 승인해 주세요." back={true} action={<ReviewKindBadge kind="sale"/>}/>
@@ -544,8 +546,8 @@ export function AdminProductListPage() {
       </div>
       {kind === 'revision' ? <><RevisionList items={revisions.data ?? []}/><LiveStatus state={{ loading: revisions.loading, error: revisions.error, reload: revisions.reload }}/></> : <>
       <div className="mb-4 flex gap-5 border-b border-line">
-        {([['pending', '심사 대기', pendingCount], ['approved', '승인 완료', approvedCount]] as [string, string, number][]).map(([t, label, cnt]) => (
-          <button key={t} onClick={() => setTab(t as 'pending' | 'approved')} className={`border-b-2 py-3 text-callout ${tab === t ? 'border-ink font-bold text-ink' : 'border-transparent text-meta'}`}>
+        {([['pending', '심사 대기', pendingCount], ['approved', '승인 완료', countOf('approved')], ['rejected', '반려', countOf('rejected')]] as [Tab, string, number][]).map(([t, label, cnt]) => (
+          <button key={t} onClick={() => setTab(t)} className={`border-b-2 py-3 text-callout ${tab === t ? 'border-ink font-bold text-ink' : 'border-transparent text-meta'}`}>
             {label} {cnt}건
           </button>
         ))}
@@ -575,7 +577,7 @@ export function AdminProductListPage() {
         );
       })}
       <LiveStatus state={live}/>
-      {!live.loading && !live.error && !products.length && <Empty title={tab === 'pending' ? '심사 대기 중인 상품이 없어요' : '승인한 상품이 없어요'}/>}
+      {!live.loading && !live.error && !products.length && <Empty title={tab === 'pending' ? '심사 대기 중인 상품이 없어요' : tab === 'approved' ? '승인한 상품이 없어요' : '반려한 상품이 없어요'}/>}
       </>}
     </div>
   );
