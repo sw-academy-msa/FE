@@ -217,7 +217,10 @@ test('상품 상세를 열면 AI로 view_item을 한 번 보낸다(관심 카테
 test('상품 상세를 열면 AI로 view_item을 한 번 보낸다(관심 카테고리 판단용)', async ({ page }) => {
   const sv = server(); await serve(page, sv); await login(page, `/product/${P1}`);
   await expect.poll(() => sv.aiEvents.filter(e => e.name === 'view_item').map(e => e.productId)).toEqual([P1]);
-  await page.waitForTimeout(2500); // 상세를 다시 읽어도(실시간 갱신) 한 번만
+  // 사진 주소 만료로 상세를 실제로 다시 받아도 한 번만
+  const again = page.waitForResponse(r => r.url().includes(`/v1/products/${P1}`) && r.request().method() === 'GET');
+  await page.evaluate(() => window.dispatchEvent(new Event('stockdrop:image-expired'))); await again;
+  await page.waitForTimeout(2500);
   expect(sv.aiEvents.filter(e => e.name === 'view_item')).toHaveLength(1);
 });
 
