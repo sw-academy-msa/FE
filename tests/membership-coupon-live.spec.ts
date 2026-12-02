@@ -207,6 +207,23 @@ test('홈 검색, 목록 노출, 상품 선택 이벤트(search, view_item_list,
   expect(new Set(sv.aiEvents.map(e => e.clientEventId)).size).toBe(sv.aiEvents.length);
 });
 
+test('상품 상세를 열면 AI로 view_item을 한 번 보낸다(관심 카테고리, 다시 본 상품 판단용)', async ({ page }) => {
+  const sv = server(); await serve(page, sv); await login(page, `/product/${P1}`);
+  await expect.poll(() => sv.aiEvents.filter(e => e.name === 'view_item').map(e => e.productId)).toEqual([P1]);
+  await page.waitForTimeout(2500); // 같은 상품 상세를 다시 읽어도(실시간 갱신) 한 번만
+  expect(sv.aiEvents.filter(e => e.name === 'view_item')).toHaveLength(1);
+});
+
+test('상품 상세를 열면 AI로 view_item을 한 번 보낸다(관심 카테고리 판단용)', async ({ page }) => {
+  const sv = server(); await serve(page, sv); await login(page, `/product/${P1}`);
+  await expect.poll(() => sv.aiEvents.filter(e => e.name === 'view_item').map(e => e.productId)).toEqual([P1]);
+  // 사진 주소 만료로 상세를 실제로 다시 받아도 한 번만
+  const again = page.waitForResponse(r => r.url().includes(`/v1/products/${P1}`) && r.request().method() === 'GET');
+  await page.evaluate(() => window.dispatchEvent(new Event('stockdrop:image-expired'))); await again;
+  await page.waitForTimeout(2500);
+  expect(sv.aiEvents.filter(e => e.name === 'view_item')).toHaveLength(1);
+});
+
 test('상품 알림 신청 성공 때 add_to_wishlist를 GA와 AI로 보낸다', async ({ page }) => {
   const sv = server({ product: { status: 'UPCOMING', startsAt: iso(Date.now() + 3_600_000), endsAt: iso(Date.now() + 14_400_000) } }); await serve(page, sv); await login(page, `/product/${P1}`);
   await page.getByRole('button', { name: /상품 알림 받기/ }).click();
