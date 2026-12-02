@@ -17,6 +17,7 @@ import { externalHref, imageData } from '../files';
 import { addBusinessDays, countdown, dateTime, kstDay, kstSlot, shortDate, useClock } from '../hooks';
 import { loginHref, signedIn } from '../auth';
 import { trackViewItem } from '../analytics';
+import { trackViewItemAi } from '../behavior';
 import { addressLine, listAddresses, toAddress } from './address';
 import { ExpiredCheckout } from './checkoutExpired';
 import { confirmPurchase, changeShippingAddress, createOrder, createOrderInquiry, createProductInquiry, listProductInquiries, retryWhileUnavailable, errorMessage, getCheckout, getCheckoutTerms, getOrder, getProduct, isApiError, fetchUnreadCount, listNotifications, listOrders, getCategoryCatalog, markAllNotificationsRead, markNotificationRead, notificationPath, useApi, listProducts, mergeCheckout, mergeInquiries, mergeOrderList, mergeOrders, mergeProducts, openTossPayment, uploadInquiryImage, deleteInquiryImage, useLive, retryProjection } from '../api';
@@ -159,7 +160,7 @@ function ProductFaqs({ faqs }: { faqs: Product['faqs'] }) {
 export function ProductPage() {
   const { id } = useParams(); const s = useStore(), now = useClock(), toast = useToast(); const p = s.products.find(p => p.id === id);
   const viewed = useRef(''); // 상세 응답을 받은 뒤 상품당 1회 (사진 주소 만료로 다시 받아도 중복 전송 없음)
-  const live = useLive(async signal => { const d = await getProduct(id ?? '', signal); if (viewed.current !== d.id) { viewed.current = d.id; trackViewItem(d); } return d; }, (state, d) => mergeProducts(state, [d]), [id]); const navigate = useNavigate(); const loc = useLocation(); const [rebuy] = useState<RebuyFailure | undefined>(() => (loc.state as { rebuy?: RebuyFailure } | null)?.rebuy); const [optionsOpen, setOptionsOpen] = useState(!!rebuy); const [extPopup, setExtPopup] = useState(false);
+  const live = useLive(async signal => { const d = await getProduct(id ?? '', signal); if (viewed.current !== d.id) { viewed.current = d.id; trackViewItem(d); trackViewItemAi(d.id); } return d; }, (state, d) => mergeProducts(state, [d]), [id]); const navigate = useNavigate(); const loc = useLocation(); const [rebuy] = useState<RebuyFailure | undefined>(() => (loc.state as { rebuy?: RebuyFailure } | null)?.rebuy); const [optionsOpen, setOptionsOpen] = useState(!!rebuy); const [extPopup, setExtPopup] = useState(false);
   useEffect(() => { if (rebuy) navigate(loc.pathname, { replace: true, state: null }); }, []);
   const [resume] = useState<Record<string, number> | undefined>(() => { try { const v = JSON.parse(sessionStorage.getItem(PENDING_BUY) || 'null'); sessionStorage.removeItem(PENDING_BUY); return v?.productId === id ? v.quantities : undefined; } catch { return undefined; } });
   useEffect(() => { if (resume) setOptionsOpen(true); }, []);

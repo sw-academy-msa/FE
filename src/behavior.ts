@@ -91,6 +91,8 @@ export function trackBeginCheckout(p: TrackProduct, quantity: number, couponName
   track('begin_checkout', { currency: 'KRW', value: p.price * quantity, ...(couponName ? { coupon: couponName } : {}), items: [gaItem(p, { quantity })] }, null);
 }
 export const trackSoldOut = (p: TrackProduct) => track('sold_out_view', { items: [gaItem(p)] }, { productId: p.id });
+/** 상품 상세 응답 뒤 1회. GA view_item은 analytics.trackViewItem이 보내므로 여기서는 AI만 보낸다(관심 카테고리, 다시 본 상품 판단용) */
+export const trackViewItemAi = (productId: string) => track('view_item', null, { productId });
 export const trackViewPromotion = (code: string, name: string, productId?: string) => track('view_promotion', { promotion_id: code, promotion_name: name }, { promotionId: code, productId });
 export const trackSelectPromotion = (code: string, name: string, productId?: string) => track('select_promotion', { promotion_id: code, promotion_name: name }, { promotionId: code, productId });
 export const trackCouponClaim = (code: string, issueId: string) => track('coupon_claim', { promotion_id: code, coupon_issue_id: issueId }, { promotionId: code, couponIssueId: issueId });
