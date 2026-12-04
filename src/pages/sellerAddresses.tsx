@@ -3,7 +3,7 @@
  * 기본 주소 변경은 서버가 판매자 프로필(sellers/me)에 동기화한다. mock 모드는 seller.tsx의 Figma 목업 화면을 그대로 쓴다.
  */
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, ErrorBox, Field, Header, LiveStatus, Modal, useLeaveGuard } from '../components/ui';
 import { createAddressBook, deleteAddressBook, errorMessage, fieldErrors, isApiError, listAddressBook, setDefaultAddressBook, updateAddressBook, useApi } from '../api';
 import type { AddressBookBody, AddressType, SellerAddressBookDto } from '../api';
@@ -38,14 +38,14 @@ export function AddressBookPage() {
           <div className="flex min-w-0 items-center gap-2"><p className="truncate text-callout font-bold">{a.label}</p>{a.defaultAddress && <span className="shrink-0 rounded-full bg-canvas px-2 py-0.5 text-caption font-bold">기본</span>}</div>
           <div className="flex shrink-0 gap-3">
             {!a.defaultAddress && <button type="button" disabled={!!busy} onClick={() => void run(a.id, () => setDefaultAddressBook(tab, a.id))} className="muted text-label">기본 설정</button>}
-            <Link to={`/seller/settings/ship-edit?type=${tab}&id=${encodeURIComponent(a.id)}`} className="text-label font-bold">수정</Link>
+            <Link to={`/seller/settings/ship-edit?type=${tab}&id=${encodeURIComponent(a.id)}`} state={{ fromList: true }} className="text-label font-bold">수정</Link>
             {!a.defaultAddress && <button type="button" disabled={!!busy} onClick={() => setRemoving(a)} className="text-label text-red">삭제</button>}
           </div>
         </div>
         <p className="muted text-label">{line(a)}</p>
         <p className="muted text-label">{a.contactName} · {a.contactPhone}</p>
       </div>)}
-      <Button outline className="w-full" onClick={() => navigate(`/seller/settings/ship-edit?type=${tab}`)}>{LABEL[tab]} 추가</Button>
+      <Button outline className="w-full" onClick={() => navigate(`/seller/settings/ship-edit?type=${tab}`, { state: { fromList: true } })}>{LABEL[tab]} 추가</Button>
     </div>
     {removing && <Modal title={`${LABEL[tab]}를 삭제할까요?`} onClose={() => setRemoving(null)}><div className="space-y-4">
       <div className="space-y-1 rounded-inner bg-canvas p-3"><p className="text-body font-bold">{removing.label}</p><p className="muted text-label">{line(removing)}</p></div>
@@ -70,7 +70,7 @@ export function addressFormProblems(f: AddressBookBody): Record<string, string> 
 
 /** 출고지·반품지 추가/수정 (/seller/settings/ship-edit?type=DISPATCH|RETURN&id=) */
 export function AddressBookFormPage({ fallback }: { fallback: AddressType }) {
-  const [params] = useSearchParams(); const navigate = useNavigate();
+  const [params] = useSearchParams(); const navigate = useNavigate(); const fromList = (useLocation().state as { fromList?: boolean } | null)?.fromList;
   const type = typeOf(params.get('type'), fallback), id = params.get('id');
   const here = `/seller/settings/ship-edit?type=${type}${id ? `&id=${encodeURIComponent(id)}` : ''}`;
   const [form, setForm] = useState<Form>(blank), [ready, setReady] = useState(false);
@@ -91,7 +91,7 @@ export function AddressBookFormPage({ fallback }: { fallback: AddressType }) {
   }, [current.loading, current.data, ready, here]);
   const set = (v: Partial<Form>) => setForm(f => ({ ...f, ...v }));
   const setAddr = (v: Partial<Form['address']>) => setForm(f => ({ ...f, address: { ...f.address, ...v } }));
-  const search = () => { sessionStorage.setItem(FORM_KEY, JSON.stringify({ here, form })); navigate(`/address-search?returnTo=${encodeURIComponent(here)}`); };
+  const search = () => { sessionStorage.setItem(FORM_KEY, JSON.stringify({ here, form })); navigate(`/address-search?back=1&returnTo=${encodeURIComponent(here)}`); };
   const defaultDispatch = dispatch.data?.find(a => a.defaultAddress);
 
   async function save(e: React.FormEvent) {
@@ -103,7 +103,9 @@ export function AddressBookFormPage({ fallback }: { fallback: AddressType }) {
     try {
       const saved = id ? await updateAddressBook(type, id, body) : await createAddressBook(type, body);
       if (form.makeDefault && !saved.defaultAddress) await setDefaultAddressBook(type, saved.id);
-      leave.allowLeave(); navigate(`/seller/settings/addresses?tab=${type}`, { replace: true });
+      leave.allowLeave();
+      // 목록에서 왔으면 뒤로 돌아가 목록이 기록에 두 번 쌓이지 않게 한다
+      if (fromList) navigate(-1); else navigate(`/seller/settings/addresses?tab=${type}`, { replace: true });
     } catch (err) { setErrors(fieldErrors(err)); setError(errorMessage(err)); } finally { setBusy(false); }
   }
 

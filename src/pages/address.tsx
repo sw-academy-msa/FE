@@ -114,6 +114,8 @@ const TIPS: [string, string, string][] = [['도로명 + 건물번호', '와우�
 export function AddressSearchPage() {
   const navigate = useNavigate(); const [params] = useSearchParams();
   const returnTo = params.get('returnTo') || '/addresses/new';
+  // back=1: 원래 입력 화면으로 뒤로 돌아가 같은 화면이 기록에 두 번 쌓이지 않게 한다(앞 기록이 없으면 returnTo로)
+  const finish = () => params.get('back') === '1' && window.history.state?.idx > 0 ? navigate(-1) : navigate(returnTo, { replace: true });
   const [query, setQuery] = useState(''); const [searched, setSearched] = useState(''); const [count, setCount] = useState<number | null>(null);
   const [unavailable, setUnavailable] = useState(false); const [locating, setLocating] = useState(false); const [geoError, setGeoError] = useState('');
   const frame = useRef<HTMLDivElement>(null);
@@ -128,7 +130,7 @@ export function AddressSearchPage() {
       onsearch: (data: { q: string; count: number }) => { setSearched(data.q); setQuery(data.q); setCount(data.count); },
       oncomplete: (data: { zonecode: string; roadAddress: string; jibunAddress: string; buildingName?: string }) => {
         sessionStorage.setItem(PICK_KEY, JSON.stringify({ postalCode: data.zonecode, roadAddress: data.roadAddress || data.jibunAddress, jibunAddress: data.jibunAddress }));
-        navigate(returnTo, { replace: true });
+        finish();
       },
     }).embed(node, { q: searched, autoClose: false });
   }, [searched]);
@@ -144,7 +146,7 @@ export function AddressSearchPage() {
         ? <label className="flex h-14 items-center gap-2.5 rounded-inner bg-soft px-4"><Search size={20} className="shrink-0 text-meta"/><input aria-label="주소 검색" value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-subhead outline-none"/><button type="button" aria-label="검색어 지우기" onClick={() => { setQuery(''); setSearched(''); setCount(null); }}><X size={16} className="text-meta"/></button></label>
         : <label className="flex h-14 items-center gap-2.5 rounded-inner bg-soft px-4 shadow-[inset_0_0_0_1.5px_var(--sd-color-ink)]"><Search size={20} className="shrink-0 text-ink"/><input aria-label="주소 검색" value={query} onChange={e => setQuery(e.target.value)} placeholder="도로명, 건물명 또는 지번으로 검색" className="min-w-0 flex-1 bg-transparent text-subhead outline-none placeholder:text-placeholder" autoFocus/></label>}
     </form>}
-    {!searched && <button type="button" disabled={locating} onClick={async () => { setLocating(true); setGeoError(''); try { sessionStorage.setItem(PICK_KEY, JSON.stringify(await currentAddress())); navigate(returnTo, { replace: true }); } catch (e) { setGeoError((e as Error).message); } finally { setLocating(false); } }} className="press flex h-13.5 w-full items-center justify-center gap-2 rounded-inner bg-info-soft text-callout font-bold text-ink disabled:opacity-60"><LocateFixed size={18}/>{locating ? '현재 위치를 찾는 중…' : '현재 위치로 주소 찾기'}</button>}
+    {!searched && <button type="button" disabled={locating} onClick={async () => { setLocating(true); setGeoError(''); try { sessionStorage.setItem(PICK_KEY, JSON.stringify(await currentAddress())); finish(); } catch (e) { setGeoError((e as Error).message); } finally { setLocating(false); } }} className="press flex h-13.5 w-full items-center justify-center gap-2 rounded-inner bg-info-soft text-callout font-bold text-ink disabled:opacity-60"><LocateFixed size={18}/>{locating ? '현재 위치를 찾는 중…' : '현재 위치로 주소 찾기'}</button>}
     {!searched && <ErrorBox message={geoError}/>}
     {searched && <div ref={frame} aria-label="주소 검색 결과" className={empty ? 'hidden' : 'h-[calc(100dvh-150px)] w-full'}/>}
     {empty && <div className="space-y-8 pt-8">
