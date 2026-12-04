@@ -8,7 +8,8 @@ describe('일시 품절 표시', () => {
     [{ initial: 10, confirmed: 10, available: 0 }, false],
     [{ initial: 10, confirmed: 11, available: 0 }, false],
     [{ initial: 10, confirmed: 9, available: 1 }, false],
-    [{ initial: 10, confirmed: 9, available: 0, approximate: true }, false],
+    [{ initial: 10, confirmed: 9, available: 0, approximate: true }, true],
+    [{ initial: 10, confirmed: 10, available: 0, approximate: true }, false],
     [{ initial: 10, available: 0 }, false],
     [undefined, false],
   ] as [Product['live'], boolean][])('재고 %j이면 %s', (live, expected) => {

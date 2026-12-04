@@ -38,7 +38,7 @@ export function HomeHero({ products, now, left }: { products: Product[]; now: nu
 function HeroCard({ product: p, index: i, count, now, left }: { product: Product; index: number; count: number; now: number; left: (p: Product) => number }) {
   const zooming = useViewTransitionState(`/product/${p.id}`);
   const urgent = p.endsAt - now <= 3_600_000, l = left(p), total = stockTotal(p);
-  return <Link to={`/product/${p.id}`} viewTransition className="w-[336px] shrink-0 snap-center overflow-hidden rounded-card border border-border bg-surface">
+  return <Link to={`/product/${p.id}`} viewTransition className="w-[336px] shrink-0 snap-center snap-always overflow-hidden rounded-card border border-border bg-surface">
           <div className="relative h-[308px]" style={{ viewTransitionName: zooming ? 'product-photo' : undefined }}>
             <ProductImage src={p.images[0]} alt={p.name} className="absolute! inset-0 h-full w-full rounded-none!"/>
             <span className={`absolute left-3.5 top-3.5 flex items-center gap-1.5 rounded-pill bg-surface px-3 py-2 text-body font-bold ${urgent ? 'text-urgent' : 'text-green'}`}><span className="h-[7px] w-[7px] rounded-full bg-current"/>{urgent ? '마감 임박' : '판매 중'}</span>

@@ -20,11 +20,21 @@
     }
   },
   {
-    "name": "근사 재고는 기존 품절",
-    "temporary": false,
+    "name": "근사 재고도 결제 대기가 있으면 일시 품절",
+    "temporary": true,
     "stock": {
       "initialQuantity": 10,
       "confirmedQuantity": 9,
+      "availableQuantity": 0,
+      "approximate": true
+    }
+  },
+  {
+    "name": "근사 재고에 결제 대기가 없으면 기존 품절",
+    "temporary": false,
+    "stock": {
+      "initialQuantity": 10,
+      "confirmedQuantity": 10,
       "availableQuantity": 0,
       "approximate": true
     }
