@@ -910,7 +910,7 @@ export function AddressManagePage() {
           <div className="flex items-center gap-2 text-label">
             {!isDefault && <button onClick={() => handleSetDefault(addr)} className="font-bold text-ink">기본 설정</button>}
             {!isDefault && <div className="h-2.5 w-px bg-border"/>}
-            <button onClick={() => navigate(`/addresses/${addr.addressId}/edit`)} className="text-aux">수정</button>
+            <button onClick={() => navigate(`/addresses/${addr.addressId}/edit`, { state: { fromList: true } })} className="text-aux">수정</button>
             <div className="h-2.5 w-px bg-border"/>
             <button onClick={() => setConfirmDelete(addr)} className="text-aux">삭제</button>
           </div>
@@ -954,7 +954,7 @@ export function AddressManagePage() {
       )}
       {/* CTA Bar — Figma: fixed bottom black button */}
       <div className="fixed bottom-0 left-1/2 w-full max-w-[390px] -translate-x-1/2 border-t border-line bg-surface px-4 pt-3 safe-bottom">
-        <button onClick={() => navigate('/addresses/new')} className="flex w-full items-center justify-center gap-2 rounded-element bg-ink py-3 text-subhead font-bold text-surface">
+        <button onClick={() => navigate('/addresses/new', { state: { fromList: true } })} className="flex w-full items-center justify-center gap-2 rounded-element bg-ink py-3 text-subhead font-bold text-surface">
           + 새 배송지 추가
         </button>
       </div>
