@@ -29,6 +29,8 @@ export function AddressFormPage() {
   const { id } = useParams(); const isNew = !id; const s = useStore(); const user = activeUser(s);
   const navigate = useNavigate(); const location = useLocation(); const [params] = useSearchParams(); const toast = useToast();
   const returnTo = params.get('returnTo') || '/addresses';
+  // 마이페이지 목록에서 왔으면 주소 검색·저장 뒤 뒤로 돌아가, 입력 화면과 목록이 기록에 두 번 쌓이지 않게 한다
+  const fromList = (location.state as { fromList?: boolean } | null)?.fromList;
   const [value, setValue] = useState<FormValue>(emptyForm); const [ready, setReady] = useState(false); const [jibun, setJibun] = useState(''); const [focusDetail, setFocusDetail] = useState(false); const detailRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [busy, setBusy] = useState(false);
   const draftKey = `${DRAFT_KEY}:${location.pathname}`;
@@ -57,7 +59,7 @@ export function AddressFormPage() {
   useEffect(() => { if (ready && focusDetail) { detailRef.current?.focus(); setFocusDetail(false); } }, [ready, focusDetail]);
   const set = (patch: Partial<FormValue>) => { setError(''); setValue(v => ({ ...v, ...patch })); };
   const valid = value.recipientName.trim() && value.recipientPhone.trim() && /^\d{5}$/.test(value.postalCode.trim()) && value.roadAddress.trim() && value.detailAddress.trim();
-  function openSearch() { sessionStorage.setItem(draftKey, JSON.stringify(value)); navigate(`/address-search?returnTo=${encodeURIComponent(location.pathname + location.search)}`); }
+  function openSearch() { sessionStorage.setItem(draftKey, JSON.stringify(value)); navigate(`/address-search?${fromList ? 'back=1&' : ''}returnTo=${encodeURIComponent(location.pathname + location.search)}`); }
   async function submit() {
     // 화면 위쪽 칸부터 빠진 것을 알려 준다
     if (!value.recipientName.trim()) { setError('받는 분 이름을 입력해 주세요.'); return; }
@@ -70,7 +72,7 @@ export function AddressFormPage() {
       const makeDefault = wantDefault || (isNew && !(await listAddresses()).length); // 첫 배송지는 기본 배송지
       const saved = await saveAddress(id ?? null, { ...body, label: body.label.trim() || '배송지' }, makeDefault);
       if (saved.defaultAddress || returnTo.startsWith('/checkout')) mutate(state => { state.addresses[user.id] = toAddress(saved); });
-      toast('배송지를 저장했어요.'); leave.allowLeave(); navigate(returnTo, { replace: true });
+      toast('배송지를 저장했어요.'); leave.allowLeave(); if (fromList) navigate(-1); else navigate(returnTo, { replace: true });
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   const input = (key: keyof AddressBody, label: string, placeholder: string, extra: Record<string, unknown> = {}) => <input aria-label={label} className="field-line" value={value[key]} placeholder={placeholder} onChange={e => set({ [key]: e.target.value } as Partial<FormValue>)} {...extra}/>;
