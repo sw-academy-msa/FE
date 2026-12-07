@@ -27,7 +27,7 @@ import { CompositionInput } from '../components/CompositionInput';
 import { Card as AxCard } from '@astryxdesign/core/Card';
 import { useNotified } from '../productAlerts';
 import { useBackgroundPush } from '../pushStatus';
-import { homePage, newestFirst, pageCount, rankByServerOrder } from '../homeList';
+import { homePage, homeWindow, newestFirst, pageCount, rankByServerOrder } from '../homeList';
 import { HomePager } from '../components/HomePager';
 import { useProductPhotos } from '../productPhotos';
 import { FALLBACK_CATALOG, catalogMajorOf, catalogTabs } from '../categoryCatalog';
@@ -49,7 +49,9 @@ export function HomePage() {
   const s = useStore(), now = useClock(); const [params, setParams] = useSearchParams(); const [notified, toggleNotify] = useNotified();
   // shortcut: 공개 상품을 한 번에 100개까지만 받아 기존처럼 화면에서 거른다(마감 임박, 판매 종료처럼 서버 조건과 다른 필터가 있어서).
   // 서버 기본 정렬 NEWEST(공개 승인 최신순) 응답 순서를 listRank로 보관해 새로 올라온 상품을 먼저 보여 준다. 이번 응답에 없는 상품의 예전 순위는 지운다
-  const live = useLive(signal => listProducts({ size: 100, sort: 'NEWEST' }, signal), (state, r) => { for (const x of state.products) delete x.listRank; mergeProducts(state, rankByServerOrder(r.items)); });
+  // 목록은 판매 시작이 지난 7일과 앞으로 7일(2주) 안인 상품만 받는다(homeWindow). 다른 화면에서 받아 둔 범위 밖 상품도 아래에서 같은 범위로 거른다
+  const win = homeWindow(now);
+  const live = useLive(signal => listProducts({ size: 100, sort: 'NEWEST', startsFrom: win.from, startsTo: win.to }, signal), (state, r) => { for (const x of state.products) delete x.listRank; mergeProducts(state, rankByServerOrder(r.items)); }, [win.from]);
   const query = params.get('q') ?? '', category = params.get('category') ?? '전체', filter = params.get('state') ?? '전체';
   const setParam = (key: string, value: string) => { const next = new URLSearchParams(params); if (key !== 'p') next.delete('p'); /* 검색어, 카테고리, 상태를 바꾸면 첫 페이지로 */ if (!value || value === '전체') next.delete(key); else next.set(key, value); setParams(next, { replace: true }); };
   const left = (p: Product) => stockLeft(s, p, now);
@@ -61,7 +63,7 @@ export function HomePage() {
   const baseTabs = USE_MOCK ? ['전체', ...CATEGORIES] : cats.data ? catalogTabs(cats.data.c) : ['전체'];
   const categoryTabs = [...baseTabs, ...(category !== '전체' && !baseTabs.includes(category) && (USE_MOCK || cats.data) ? [category] : [])]; // 예전 주소의 세부 이름도 탭으로 남긴다
   const inCategory = (p: Product) => category === '전체' || (USE_MOCK ? categoryGroup(p.category) === category : majorOf(p.category) === category || p.category === category);
-  const products = newestFirst(s.products.filter(p => p.published && inCategory(p) &&(filter === '전체' || (filter === '마감 임박' ? isUrgent(p) : saleState(p, now) === filter)) && `${p.name} ${p.brand} ${p.category}`.toLowerCase().includes(query.toLowerCase())));
+  const products = newestFirst(s.products.filter(p => p.published && p.startsAt >= win.from && p.startsAt < win.to && inCategory(p) &&(filter === '전체' || (filter === '마감 임박' ? isUrgent(p) : saleState(p, now) === filter)) && `${p.name} ${p.brand} ${p.category}`.toLowerCase().includes(query.toLowerCase())));
   // 8개씩(HOME_PAGE_SIZE) 좌우로 넘기는 페이지. 보던 페이지는 주소(p, 1부터)에 남겨 상세에 갔다 뒤로 와도 그대로
   const page = homePage(params.get('p'), pageCount(products.length));
   const showHero = !query && category === '전체' && filter === '전체';
