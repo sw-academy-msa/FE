@@ -27,7 +27,7 @@ import { CompositionInput } from '../components/CompositionInput';
 import { Card as AxCard } from '@astryxdesign/core/Card';
 import { useNotified } from '../productAlerts';
 import { useBackgroundPush } from '../pushStatus';
-import { homePage, homeWindow, newestFirst, pageCount, rankByServerOrder, startsLatestFirst } from '../homeList';
+import { homePage, homeWindow, newestFirst, pageCount, rankByServerOrder } from '../homeList';
 import { HomePager } from '../components/HomePager';
 import { useProductPhotos } from '../productPhotos';
 import { FALLBACK_CATALOG, catalogMajorOf, catalogTabs } from '../categoryCatalog';
@@ -63,7 +63,7 @@ export function HomePage() {
   const baseTabs = USE_MOCK ? ['전체', ...CATEGORIES] : cats.data ? catalogTabs(cats.data.c) : ['전체'];
   const categoryTabs = [...baseTabs, ...(category !== '전체' && !baseTabs.includes(category) && (USE_MOCK || cats.data) ? [category] : [])]; // 예전 주소의 세부 이름도 탭으로 남긴다
   const inCategory = (p: Product) => category === '전체' || (USE_MOCK ? categoryGroup(p.category) === category : majorOf(p.category) === category || p.category === category);
-  const products = startsLatestFirst(s.products.filter(p => p.published && p.startsAt >= win.from && p.startsAt < win.to && inCategory(p) &&(filter === '전체' || (filter === '마감 임박' ? isUrgent(p) : saleState(p, now) === filter)) && `${p.name} ${p.brand} ${p.category}`.toLowerCase().includes(query.toLowerCase())));
+  const products = newestFirst(s.products.filter(p => p.published && p.startsAt >= win.from && p.startsAt < win.to && inCategory(p) &&(filter === '전체' || (filter === '마감 임박' ? isUrgent(p) : saleState(p, now) === filter)) && `${p.name} ${p.brand} ${p.category}`.toLowerCase().includes(query.toLowerCase())));
   // 8개씩(HOME_PAGE_SIZE) 좌우로 넘기는 페이지. 보던 페이지는 주소(p, 1부터)에 남겨 상세에 갔다 뒤로 와도 그대로
   const page = homePage(params.get('p'), pageCount(products.length));
   const showHero = !query && category === '전체' && filter === '전체';
@@ -93,7 +93,7 @@ export function HomePage() {
     <div role="group" aria-label="상품 카테고리" style={{ scrollbarWidth: 'none' }} className="-mx-4 flex gap-1 overflow-x-auto px-4 py-7">{categoryTabs.map(c => { const on = category === c, img = CATEGORY_IMAGES[c]; return <button key={c} aria-pressed={on} onClick={() => setParam('category', c)} className="press flex min-w-16 flex-1 shrink-0 flex-col items-center gap-2.5">{img ? <img src={`./images/categories/${img}.png`} alt="" className="h-16 w-16"/> : <span aria-hidden className="h-16 w-16 rounded-full bg-soft"/>}<span className={`whitespace-nowrap text-body ${on ? 'font-extrabold text-ink' : 'font-semibold text-text'}`}>{HOME_CATEGORY_LABEL[c] ?? c}</span></button>; })}{cats.loading && <span className="sr-only" role="status">카테고리를 불러오는 중</span>}</div>
     {(cats.error || cats.data?.fallback) && <p className="text-label text-meta">카테고리를 불러오지 못해 대분류만 보여요. <button type="button" className="font-bold underline" onClick={cats.reload}>다시 시도</button></p>}
     <div className="-mx-4 h-px bg-soft"/>
-    <div className="flex items-end justify-between pt-2"><div><h2 className="text-title-lg font-extrabold tracking-[-.4px]">{query ? `검색 결과 ${products.length}개` : '지난 7일과 다음 7일 드롭'}</h2></div>{showHero && <button className="text-label text-aux" onClick={() => setParam('state', '판매 예정')}>더보기</button>}</div>
+    <div className="flex items-end justify-between pt-2"><div><h2 className="text-title-lg font-extrabold tracking-[-.4px]">{query ? `검색 결과 ${products.length}개` : '새로 올라온 상품'}</h2></div>{showHero && <button className="text-label text-aux" onClick={() => setParam('state', '판매 예정')}>더보기</button>}</div>
     {products.length ? <HomePager items={products} page={page} onPage={i => setParam('p', i ? String(i + 1) : '')} render={p => <ProductCard key={p.id} product={p} now={now} availableCount={left(p)} notified={notified.includes(p.id)} onNotify={() => toggleNotify(p.id)}/>}/> : live.loading || live.error ? <LiveStatus state={live}/> : (!query && filter === '전체' && category !== '전체' ? <Empty title={`아직 ${category} 상품이 없어요`} message="새 상품이 올라오면 여기에 보여요. 다른 카테고리도 둘러보세요."><Button outline onClick={() => setParam('category', '전체')}>전체 상품 보기</Button></Empty> : <Empty title="검색 결과가 없어요" message="검색어나 카테고리를 바꿔 보세요."></Empty>)}
     {seller && <Link to="/seller/new" className="press home-sell-fab z-30 flex h-13 items-center gap-1.5 rounded-pill bg-ink pl-4 pr-5 text-headline font-bold text-white shadow-lg"><Icon name="Plus" size={24}/>판매 등록</Link>}
   </div>;
