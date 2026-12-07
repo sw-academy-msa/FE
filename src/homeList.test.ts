@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_PAGE_SIZE, homePage, homeWindow, newestFirst, pageDots, pageCount, rankByServerOrder, timelineOrder } from './homeList';
+import { HOME_PAGE_SIZE, homePage, homeWindow, newestFirst, pageDots, pageCount, rankByServerOrder, startsLatestFirst } from './homeList';
 
 const p = (id: string, o: { listRank?: number; publishedAt?: number } = {}) => ({ id, ...o });
 
@@ -37,19 +37,14 @@ describe('8개씩 스와이프 페이지', () => {
   });
 });
 
-describe('홈 2주 범위와 시간순', () => {
+describe('홈 2주 범위와 판매 시작 시각순', () => {
   it('오늘 0시 기준 지난 7일부터 앞으로 7일까지, 하루 안에서는 값이 같다', () => {
     const morning = new Date(2026, 11, 7, 9, 30).getTime(), night = new Date(2026, 11, 7, 23, 59).getTime();
     expect(homeWindow(morning)).toEqual({ from: new Date(2026, 10, 30).getTime(), to: new Date(2026, 11, 14).getTime() });
     expect(homeWindow(night)).toEqual(homeWindow(morning));
   });
-  it('판매 중, 판매 예정, 판매 종료 순으로 묶고 묶음 안에서는 시작이 빠른 순', () => {
-    const now = 1_000, d = (id: string, startsAt: number, endsAt: number) => ({ id, startsAt, endsAt });
-    const list = [d('ended-late', 500, 900), d('upcoming-late', 3_000, 4_000), d('live-late', 800, 2_000), d('ended-early', 100, 400), d('upcoming-early', 1_500, 2_500), d('live-early', 600, 1_800)];
-    expect(timelineOrder(list, now).map(x => x.id)).toEqual(['live-early', 'live-late', 'upcoming-early', 'upcoming-late', 'ended-early', 'ended-late']);
-  });
-  it('마감 시각이 된 순간은 판매 종료, 시작 시각이 된 순간은 판매 중', () => {
-    const list = [{ id: 'ends-now', startsAt: 0, endsAt: 10 }, { id: 'starts-now', startsAt: 10, endsAt: 20 }];
-    expect(timelineOrder(list, 10).map(x => x.id)).toEqual(['starts-now', 'ends-now']);
+  it('판매 상태와 상관없이 판매 시작 시각이 늦은 드롭이 먼저, 같으면 원래 순서', () => {
+    const d = (id: string, startsAt: number) => ({ id, startsAt });
+    expect(startsLatestFirst([d('ended', 100), d('upcoming', 3_000), d('live', 800), d('same-a', 500), d('same-b', 500)]).map(x => x.id)).toEqual(['upcoming', 'live', 'same-a', 'same-b', 'ended']);
   });
 });

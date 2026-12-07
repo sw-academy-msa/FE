@@ -20,10 +20,8 @@ export function homeWindow(now: number): { from: number; to: number } {
   const today = d.getTime();
   return { from: today - HOME_WINDOW_DAYS * DAY_MS, to: today + HOME_WINDOW_DAYS * DAY_MS };
 }
-type Timed = { startsAt: number; endsAt: number };
-const stateRank = (p: Timed, now: number) => (now < p.startsAt ? 1 : now >= p.endsAt ? 2 : 0);
-/** 홈 시간순: 판매 중, 판매 예정, 판매 종료 순으로 묶고, 묶음 안에서는 판매 시작이 빠른 순(같으면 원래 순서 유지) */
-export const timelineOrder = <T extends Timed>(list: T[], now: number): T[] => list.map((p, i) => [p, i] as const).sort((a, b) => stateRank(a[0], now) - stateRank(b[0], now) || a[0].startsAt - b[0].startsAt || a[1] - b[1]).map(([p]) => p);
+/** 홈 시간순: 판매 시작 시각이 늦은 드롭이 먼저(판매 상태로 묶지 않음, 같으면 원래 순서 유지) */
+export const startsLatestFirst = <T extends { startsAt: number }>(list: T[]): T[] => list.map((p, i) => [p, i] as const).sort((a, b) => b[0].startsAt - a[0].startsAt || a[1] - b[1]).map(([p]) => p);
 /** 서버 목록 응답 순서를 순위로 적는다 */
 export const rankByServerOrder = <T extends object>(items: T[]): (T & { listRank: number })[] => items.map((p, i) => ({ ...p, listRank: i }));
 /** 상품 수 → 페이지 수(상품이 없어도 1) */
