@@ -12,7 +12,7 @@ for (const fixture of stocks) {
     await page.route(/\/(?:pg\/)?api\/v1\//, async route => {
       const path = new URL(route.request().url()).pathname;
       const stock = released ? { ...fixture.stock, availableQuantity: 1 } : fixture.stock;
-      const product = { id: 'temporary', name: '재고 표시 상품', brandOrStore: '숏패딩', category: '숏패딩', price: 18000, image: null, images: [], status: 'ON_SALE', startsAt: '2020-01-01T00:00:00Z', endsAt: '2099-01-01T00:00:00Z', soldOutAt: null, stock, metadata: { version: 1, occurredAt: '2026-01-01T00:00:00Z', projectedAt: '2026-01-01T00:00:00Z' }, sellerId: 'seller', shippingFee: 3000, perAccountLimit: 1, dispatchBusinessDays: 3, options: [{ id: 'one', label: '기본', availableQuantity: stock.availableQuantity }], dimensions: [], attributes: [], faqs: [] };
+      const product = { id: 'temporary', name: '재고 표시 상품', brandOrStore: '숏패딩', category: '숏패딩', price: 18000, image: null, images: [], status: 'ON_SALE', startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: '2099-01-01T00:00:00Z', soldOutAt: null, stock, metadata: { version: 1, occurredAt: '2026-01-01T00:00:00Z', projectedAt: '2026-01-01T00:00:00Z' }, sellerId: 'seller', shippingFee: 3000, perAccountLimit: 1, dispatchBusinessDays: 3, options: [{ id: 'one', label: '기본', availableQuantity: stock.availableQuantity }], dimensions: [], attributes: [], faqs: [] };
       let data: unknown = {};
       if (path.endsWith('/auth/csrf')) data = { headerName: 'X-CSRF', token: 'csrf' };
       else if (path.endsWith('/auth/refresh')) { await route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } }); return; }
