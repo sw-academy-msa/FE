@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_PAGE_SIZE, homePage, newestFirst, pageDots, pageCount, rankByServerOrder } from './homeList';
+import { HOME_PAGE_SIZE, homePage, homeWindow, newestFirst, pageDots, pageCount, rankByServerOrder } from './homeList';
 
 const p = (id: string, o: { listRank?: number; publishedAt?: number } = {}) => ({ id, ...o });
 
@@ -34,5 +34,13 @@ describe('8개씩 스와이프 페이지', () => {
     expect(pageDots(5, 10).map(d => d.small)).toEqual([true, false, false, false, false, false, true]);
     expect(pageDots(9, 10).map(d => d.page)).toEqual([3, 4, 5, 6, 7, 8, 9]);
     expect(pageDots(9, 10)[0].small).toBe(true);
+  });
+});
+
+describe('홈 2주 범위', () => {
+  it('오늘 0시 기준 지난 7일부터 앞으로 7일까지, 하루 안에서는 값이 같다', () => {
+    const morning = new Date(2026, 11, 7, 9, 30).getTime(), night = new Date(2026, 11, 7, 23, 59).getTime();
+    expect(homeWindow(morning)).toEqual({ from: new Date(2026, 10, 30).getTime(), to: new Date(2026, 11, 14).getTime() });
+    expect(homeWindow(night)).toEqual(homeWindow(morning));
   });
 });

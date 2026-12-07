@@ -12,6 +12,14 @@ type Ranked = { listRank?: number; publishedAt?: number };
 const key = (p: Ranked) => p.listRank ?? (p.publishedAt !== undefined ? -p.publishedAt : Number.MAX_SAFE_INTEGER);
 /** 새로 올라온 순(같으면 원래 순서 유지) */
 export const newestFirst = <T extends Ranked>(list: T[]): T[] => list.map((p, i) => [p, i] as const).sort((a, b) => key(a[0]) - key(b[0]) || a[1] - b[1]).map(([p]) => p);
+/** 홈 목록 범위: 오늘 0시 기준 지난 7일과 앞으로 7일(2주) 안에 판매를 시작하는 상품. 0시 기준이라 하루 동안 값이 같아 목록을 다시 받지 않는다 */
+export const HOME_WINDOW_DAYS = 7;
+const DAY_MS = 86_400_000;
+export function homeWindow(now: number): { from: number; to: number } {
+  const d = new Date(now); d.setHours(0, 0, 0, 0);
+  const today = d.getTime();
+  return { from: today - HOME_WINDOW_DAYS * DAY_MS, to: today + HOME_WINDOW_DAYS * DAY_MS };
+}
 /** 서버 목록 응답 순서를 순위로 적는다 */
 export const rankByServerOrder = <T extends object>(items: T[]): (T & { listRank: number })[] => items.map((p, i) => ({ ...p, listRank: i }));
 /** 상품 수 → 페이지 수(상품이 없어도 1) */
