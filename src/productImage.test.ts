@@ -26,4 +26,7 @@ describe('상품 사진 표시', () => {
   it('/images/ 예시 사진은 배포 경로 기준 상대 주소로 고친다', () => {
     expect(imageView('/images/product.jpg', IMAGE_START).url).toBe('./images/product.jpg');
   });
+  it('사진이 없는 게 확정이면(pending=false) 로딩 표시 없이 흰 칸', () => {
+    expect(imageView('', IMAGE_START, false)).toEqual({ kind: 'blank', url: '', loading: false });
+  });
 });
