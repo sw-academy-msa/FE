@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from './client';
+import { getRepresentativeImageUrl } from './sellerProducts';
 import { StageError, sourceUrlProblem, ATTRIBUTE_NAMES, MOCK_REGISTRATION_METADATA, MAX_ANALYSIS_BYTES, attributeName, attributeProblem, composeShippingNotice, PRODUCT_STATE_MESSAGE, addProductFaq, analysisBlocker, listingProblems, categoriesForCode, categoryForCode, criteriaFor, analysisProblems, analyzeDraft, answerProductInquiry, basicInfoOf, saveProductDraft, deleteProductDraft, createProductDraft, deleteProductFaq, deleteProductImage, getAiAnalysis, getProductImageUrl, getRegistrationMetadata, getSalesSummary, getSellerProduct, getSellerProductWithImages, listProductImages, listRevisions, listSellerProductInquiries, listSellerProducts, optionPayload, pollAiAnalysis, reorderProductImages, requestAiAnalysis, saveBasicInfo, saveDetails, saveOptions, savePricingShipping, saveRegistrationFaqs, saveSchedule, sellerProductFromApi, submitListing, submitReview, submitRevision, submitRevisionFromDraft, updateProductFaq, uploadProductImage } from './sellerProducts';
 import { blankDraft, optionKey } from '../domain';
 import type { Draft } from '../domain';
@@ -279,5 +280,13 @@ describe('서버 초안 저장과 삭제', () => {
     fake(() => dto({ status: 'REJECTED' })); await expect(saveProductDraft(blankDraft(), 'p1')).rejects.toThrow('작성 중인 상품만');
     api.configure({ mock: false, fetch: (async () => new Response(JSON.stringify({ code: 'PRODUCT_DRAFT_DELETE_NOT_ALLOWED', message: '작성 중인 상품만 삭제할 수 있어요.' }), { status: 409 })) as typeof fetch });
     await expect(deleteProductDraft('p1')).rejects.toMatchObject({ code: 'PRODUCT_DRAFT_DELETE_NOT_ALLOWED' });
+  });
+});
+describe('관리 목록 대표 사진', () => {
+  it('대표 사진의 열람 주소를 받고, 사진이 없으면 빈 문자열', async () => {
+    const calls = fake(c => c.url.endsWith('/download-url') ? { downloadUrl: 'https://s3/b.jpg' } : c.url.includes('/p1/') ? [{ id: 'a', position: 0, representative: false }, { id: 'b', position: 1, representative: true }] : []);
+    expect(await getRepresentativeImageUrl('p1')).toBe('https://s3/b.jpg');
+    expect(calls.map(sig)).toEqual(['GET /seller/products/p1/images', 'GET /seller/products/p1/images/b/download-url']);
+    expect(await getRepresentativeImageUrl('p2')).toBe('');
   });
 });

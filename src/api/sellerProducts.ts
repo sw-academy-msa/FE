@@ -166,6 +166,12 @@ export async function getSellerProductWithImages(id: string, signal?: AbortSigna
   const urls = await Promise.all(sorted.map(m => getProductImageUrl(id, m.id, signal).catch(() => '')));
   return { ...p, images: urls, imageIds: sorted.map(m => m.id), imageSizes: sorted.map(m => m.sizeBytes ?? 0) };
 }
+/** 관리 목록용 대표 사진 한 장의 열람 URL(대표가 없으면 첫 사진). 사진이 없으면 '' */
+export async function getRepresentativeImageUrl(id: string, signal?: AbortSignal): Promise<string> {
+  const metas = await listProductImages(id, signal);
+  const m = metas.find(x => x.representative) ?? [...metas].sort((a, b) => a.position - b.position)[0];
+  return m ? getProductImageUrl(id, m.id, signal) : '';
+}
 /** 이미지 한 장 업로드 3단계 → 서버 imageId와 열람 URL. S3 PUT은 Authorization 없이 정확한 Content-Type으로 보내므로 fetch를 쓴다 */
 export async function uploadProductImage(id: string, file: File, putFetch: typeof fetch = (u, i) => fetch(u, i)): Promise<{ id: string; url: string }> {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('JPG·PNG·WEBP 이미지만 올릴 수 있어요.');

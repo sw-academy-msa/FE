@@ -117,10 +117,10 @@ export function InfoRow({ label, value, strong = false }: { label: string; value
 /** 메뉴 한 줄(시안 2단계 · 마이 하위 화면 Row): 높이 60, 16 굵게 */
 export function MenuRow({ label, to, children }: { label: string; to: string; children?: ReactNode }) { return <Link to={to} className="divider flex min-h-15 items-center gap-2.5"><span className="min-w-0 flex-1 text-headline font-semibold">{label}</span>{children}<Icon name="Caret" size={18} className="muted shrink-0"/></Link>; }
 const signedUrl = (u: string) => /[?&]X-Amz-(Expires|Signature)=/i.test(u);
-export function ProductImage({ src, alt, className = '' }: { src: string; alt: string; className?: string }) {
+export function ProductImage({ src, alt, className = '', pending = true }: { src: string; alt: string; className?: string; pending?: boolean }) {
   const reported = useRef('');
   const [st, setSt] = useState(IMAGE_START);
-  const view = imageView(src, st);
+  const view = imageView(src, st, pending);
   // 서명 주소가 만료됐거나, 이 탭에서 만든 미리보기(blob:)가 새로고침으로 사라졌으면 새 주소를 받도록 알린다
   const report = (url: string) => { if ((signedUrl(url) || url.startsWith('blob:')) && reported.current !== url) { reported.current = url; window.dispatchEvent(new Event(IMAGE_EXPIRED)); } };
   // 받기 전(주소 없음·받는 중)에는 흰 칸 가운데 로딩 표시, 못 받으면 흰 칸만 남긴다

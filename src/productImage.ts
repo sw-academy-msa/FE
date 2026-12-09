@@ -9,10 +9,11 @@ export type ImageView = { kind: 'photo' | 'blank'; url: string; loading: boolean
 
 export const imageUrl = (src: string | null | undefined) => (typeof src === 'string' && src.startsWith('/images/') ? `.${src}` : src || '');
 
-export function imageView(src: string | null | undefined, st: ImageState): ImageView {
+/** pending=false: 주소가 없는 게 확정(사진 없는 상품)이라 로딩 표시 없이 흰 칸 */
+export function imageView(src: string | null | undefined, st: ImageState, pending = true): ImageView {
   const url = imageUrl(src);
   if (url && st.failed !== url) return { kind: 'photo', url, loading: st.loaded !== url };
-  return { kind: 'blank', url: '', loading: !url }; // 주소 없음은 받는 중, 실패는 로딩 표시 없이 흰 칸
+  return { kind: 'blank', url: '', loading: pending && !url }; // 주소 없음은 받는 중, 실패는 로딩 표시 없이 흰 칸
 }
 export const onImageLoad = (st: ImageState, url: string): ImageState => (st.loaded === url ? st : { ...st, loaded: url });
 export const onImageError = (st: ImageState, url: string): ImageState => (st.failed === url ? st : { ...st, failed: url });
