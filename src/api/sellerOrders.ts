@@ -39,16 +39,19 @@ export const getSellerOrderSummary = (q: { productId?: string; createdFrom?: str
 
 /** GET /v1/seller/orders/settlement — 월별 정산 금액(구매 확정 기준, 송금 없음). month=YYYY-MM */
 export const getSellerSettlement = (month: string, signal?: AbortSignal) => api.get<SellerSettlementDto>(`${S}/settlement`, { service: general, signal, query: { month } });
-/** 월 판매액(구매 확정 기준)의 10%, 원 미만 버림. 서버 상품 금액은 배송비 제외, 쿠폰 할인 전 기준. */
+/** 판매 수수료율(%). 2026-12 정산월부터 7%, 그 전 정산월은 기존 10%를 유지한다 */
+export const salesFeeRate = (month: string) => (month >= '2026-12' ? 7 : 10);
+const salesFee = (amount: number, rate: number) => Math.floor(amount * rate / 100);
+/** 월 판매액(구매 확정 기준)에 그 달 수수료율 적용, 원 미만 버림. 서버 상품 금액은 배송비 제외, 쿠폰 할인 전 기준. */
 export function settlementNet(d: SellerSettlementDto) {
-  const fee = Math.floor(d.confirmedAmount / 10);
-  return { gross: d.confirmedAmount, fee, net: d.confirmedAmount - fee };
+  const rate = salesFeeRate(d.month), fee = salesFee(d.confirmedAmount, rate);
+  return { gross: d.confirmedAmount, fee, net: d.confirmedAmount - fee, rate };
 }
-/** 상품별 월 구매 확정 판매액에 고정 10%를 적용한다. */
+/** 상품별 월 구매 확정 판매액에 그 달 수수료율을 적용한다(판매 수량과 무관). */
 export function productSettlement(d: SellerSettlementDto, productId: string) {
   const gross = d.products.filter(p => p.productId === productId).reduce((n, p) => n + p.amount, 0);
-  const fee = Math.floor(gross / 10);
-  return { gross, fee, net: gross - fee, rate: 10 };
+  const rate = salesFeeRate(d.month), fee = salesFee(gross, rate);
+  return { gross, fee, net: gross - fee, rate };
 }
 
 /* ── 출고·배송 (Command) ── */
