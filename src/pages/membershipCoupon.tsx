@@ -14,7 +14,7 @@ import { useApi } from '../api/hooks';
 import { claimCampaign, claimError, couponConditionLabel, couponCountLabel, couponDiscountLabel, expiringSoon, getCampaign, listApplicableCoupons, listMyCoupons, COUPON_PAGE_SIZE } from '../api/coupons';
 import type { ApplicableCouponDto, CouponDto, CouponTab } from '../api/coupons';
 import { ClaimCampaignSheet } from './claimCampaign';
-import { completeMembershipSession, getMembership, getMembershipBilling, getMembershipConfiguration, membershipError, membershipView, requestMembershipCancellation, withdrawMembershipCancellation } from '../api/membership';
+import { completeMembershipSession, getMembership, getMembershipBilling, getMembershipConfiguration, membershipError, membershipView, nextMembershipPrice, requestMembershipCancellation, withdrawMembershipCancellation } from '../api/membership';
 import { clearPendingBilling, cleanBillingUrl, holdBillingReturn, readBillingReturn, readPendingBilling, startBillingAuth, takeHeldBillingReturn } from '../membershipBilling';
 import type { BillingPurpose, BillingReturn } from '../membershipBilling';
 import type { MembershipBillingDto, MembershipDto, MembershipView } from '../api/membership';
@@ -132,11 +132,11 @@ export function MembershipPage() {
 }
 
 function MembershipCard({ ms, onJoin, onManage, onCard }: { ms: ReturnType<typeof useMembership>; onJoin: () => void; onManage: () => void; onCard: () => void }) {
-  const config = useApi(signal => (ms.view === 'none' ? getMembershipConfiguration(signal) : Promise.resolve(null)), [ms.view]);
+  const config = useApi(signal => (ms.view === 'none' || ms.view === 'active' ? getMembershipConfiguration(signal) : Promise.resolve(null)), [ms.view]);
   const label = <p className="muted text-caption">STOCKDROP 멤버십</p>;
   if (ms.error && !ms.membership) return <section className="note space-y-3">{label}<p className="text-label">멤버십 상태를 확인하지 못했어요.</p><Button outline className="w-full" onClick={ms.reload}>다시 시도</Button></section>;
   if (!ms.membership) return <section className="note space-y-3" aria-busy="true">{label}<div className="flex justify-center py-3"><Spinner/></div></section>;
-  const m = ms.membership, view = ms.view as MembershipView, price = m.amount || config.data?.amount || 0;
+  const m = ms.membership, view = ms.view as MembershipView, price = m.amount ? nextMembershipPrice(m.amount, config.data?.amount) : config.data?.amount || 0;
   if (view === 'none') return <section className="note space-y-3" aria-label="STOCKDROP 멤버십">{label}<h2 className="text-heading font-bold leading-snug">{config.data ? <>월 {money(config.data.amount)}으로<br/></> : null}배송비 걱정 없이</h2><div><InfoRow label="배송비" value="모든 주문 무료"/><InfoRow label="회원 전용 쿠폰" value={MEMBER_COUPON_TEXT}/></div><Button className="w-full" onClick={onJoin}>혜택 확인하고 가입하기</Button></section>;
   if (view === 'pending') return <section className="note space-y-3" aria-label="STOCKDROP 멤버십">{label}<h2 className="text-heading font-bold">가입을 확인하고 있어요</h2><p className="muted text-label">카드 등록은 끝났어요. 혜택이 반영되기까지 잠시 걸릴 수 있어요.</p><Button outline className="w-full" onClick={ms.reload}>새로고침</Button></section>;
   if (view === 'grace') return <section className="note space-y-3" aria-label="STOCKDROP 멤버십">{label}<div className="flex flex-wrap items-center gap-2"><h2 className="text-heading font-bold">결제에 실패했어요</h2><Badge red>유예 중</Badge></div><div><InfoRow label="혜택 유지" value={`${ymd(m.entitlementUntil)}까지`}/></div><p className="muted text-label">결제를 다시 시도하고 있어요. 유예 기간이 끝날 때까지 결제되지 않으면 혜택이 멈춰요.</p>{PENDING_CONTRACTS.cardReRegister && <Button className="w-full" onClick={onCard}>카드 다시 등록하기</Button>}<Button outline className="w-full" onClick={onManage}>멤버십 관리</Button></section>;
@@ -192,6 +192,8 @@ function MembershipJoinSheet({ purpose, onClose }: { purpose: BillingPurpose; on
 /** 16 관리 시트 + 해지 확인(같은 시트 안 단계) */
 function MembershipManageSheet({ ms, onClose }: { ms: ReturnType<typeof useMembership>; onClose: () => void }) {
   const m = ms.membership!, view = ms.view as MembershipView; const toast = useToast();
+  const config = useApi(signal => (view === 'active' ? getMembershipConfiguration(signal) : Promise.resolve(null)), [view]);
+  const next = nextMembershipPrice(m.amount, config.data?.amount);
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const title = view === 'grace' ? '결제에 실패했어요' : view === 'cancelScheduled' ? `${md(m.entitlementUntil)}까지 이용` : view === 'pending' ? '가입을 확인하고 있어요' : '멤버십 이용 중';
   async function cancel() {
@@ -206,7 +208,7 @@ function MembershipManageSheet({ ms, onClose }: { ms: ReturnType<typeof useMembe
   if (asking) return <Modal title="정기결제를 해지할까요?" onClose={() => !busy && onClose()}><div className="space-y-4"><p className="muted text-label leading-relaxed">해지하면 다음 정기결제가 진행되지 않아요. {ymd(m.entitlementUntil)}까지는 무료배송과 받은 쿠폰을 그대로 쓸 수 있어요.</p><ErrorBox message={error}/><div className="flex gap-2"><Button outline className="flex-1" disabled={busy} onClick={() => setAsking(false)}>취소</Button><Button className="flex-1" disabled={busy} onClick={cancel}>{busy ? '해지 중…' : '해지하기'}</Button></div></div></Modal>;
   return <Modal title="멤버십 관리" onClose={onClose}><div className="space-y-4">
     <div className="rounded-inner bg-soft p-4"><div className="flex flex-wrap items-center gap-2"><h3 className="text-title font-bold">{title}</h3>{view === 'grace' && <Badge red>유예 중</Badge>}{view === 'cancelScheduled' && <Badge>해지 예약</Badge>}</div><p className="mt-2 text-label">무료배송 · 회원 전용 쿠폰</p></div>
-    <div className="divider pb-3"><InfoRow label="월 이용료" value={m.amount ? money(m.amount) : '-'}/>{view === 'active' && <InfoRow label="다음 결제일" value={ymd(m.periodEnd)}/>}<InfoRow label={view === 'grace' ? '혜택 유지' : '이용 기한'} value={`${ymd(m.entitlementUntil)}까지`}/><InfoRow label="정기결제" value={view === 'active' ? '이용 중' : view === 'cancelScheduled' ? '해지 예약' : view === 'grace' ? '다시 시도 중' : '확인 중'}/></div>
+    <div className="divider pb-3"><InfoRow label="월 이용료" value={m.amount ? money(m.amount) : '-'}/>{view === 'active' && <InfoRow label="다음 결제일" value={ymd(m.periodEnd)}/>}{view === 'active' && next < m.amount && <InfoRow label="다음 결제부터" value={`월 ${money(next)}로 내려가요`}/>}<InfoRow label={view === 'grace' ? '혜택 유지' : '이용 기한'} value={`${ymd(m.entitlementUntil)}까지`}/><InfoRow label="정기결제" value={view === 'active' ? '이용 중' : view === 'cancelScheduled' ? '해지 예약' : view === 'grace' ? '다시 시도 중' : '확인 중'}/></div>
     {ms.error && <ErrorBox message={ms.error}/>}
     <Button className="w-full" closeSheet>확인</Button>
     {(view === 'active' || view === 'grace') && !m.cancelRequested && <><Button outline className="w-full" onClick={() => setAsking(true)}>정기결제 해지하기</Button><p className="muted text-footnote leading-relaxed">해지하면 다음 정기결제가 중단돼요.<br/>남은 이용 기간 동안 혜택은 유지됩니다.</p></>}

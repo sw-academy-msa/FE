@@ -5,7 +5,7 @@ vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setI
 vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {}, localStorage: globalThis.localStorage });
 const { couponConditionLabel, couponCountLabel, couponDiscountLabel, expiringSoon } = await import('./api/coupons');
-const { membershipView } = await import('./api/membership');
+const { membershipView, nextMembershipPrice } = await import('./api/membership');
 const { notificationPath, notificationFromApi } = await import('./api/notifications');
 const { amountsFromApi, orderFromApi } = await import('./api/mappers');
 const { holdFromApi } = await import('./api/orders');
@@ -107,5 +107,16 @@ describe('카드 인증 귀환 쿼리', () => {
   });
   it('실패는 code와 message', () => {
     expect(readBillingReturn('fail', '', '#/membership/billing/fail?code=PAY_PROCESS_CANCELED&message=%EC%B7%A8%EC%86%8C')).toEqual({ ok: false, code: 'PAY_PROCESS_CANCELED', message: '취소' });
+  });
+});
+
+describe('멤버십 이용료 인하', () => {
+  it('기존 구독자의 다음 결제는 낮아진 이용료로 보여 준다', () => {
+    expect(nextMembershipPrice(4900, 2900)).toBe(2900);
+  });
+  it('이용료 인상이나 설정 미수신은 현재 이용료를 유지한다', () => {
+    expect(nextMembershipPrice(2900, 4900)).toBe(2900);
+    expect(nextMembershipPrice(4900, undefined)).toBe(4900);
+    expect(nextMembershipPrice(0, 2900)).toBe(0);
   });
 });
