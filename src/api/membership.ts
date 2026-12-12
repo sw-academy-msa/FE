@@ -12,6 +12,8 @@ export interface MembershipConfigurationDto { clientKey: string; planVersion: st
 export interface MembershipCancellationDto { commandId: string; status: string; refreshRequired: boolean }
 
 /** GET /v1/accounts/me/membership — 본인 자격 */
+/** 다음 정기결제 금액. 이용료 인하는 기존 구독자의 다음 갱신부터 적용되고, 인상은 새 동의 전에는 반영하지 않는다 */
+export const nextMembershipPrice = (current: number, configured?: number | null) => (current > 0 && configured && configured > 0 ? Math.min(current, configured) : current);
 export const getMembership = (signal?: AbortSignal) => api.get<MembershipDto>('/v1/accounts/me/membership', { service: 'account', signal });
 /** POST /v1/accounts/me/membership/cancellation — 해지 요청(202 접수) */
 export const requestMembershipCancellation = () => api.post<MembershipCancellationDto>('/v1/accounts/me/membership/cancellation', undefined, { service: 'account' });
