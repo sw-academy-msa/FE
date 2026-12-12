@@ -24,7 +24,7 @@ const item = (o: object = {}) => ({ orderId: 'o1', orderNumber: 'N1', productId:
 const page = (content: unknown[]) => ({ content, page: 0, size: 100, totalElements: content.length, totalPages: 1 });
 
 describe('판매자 주문 조회', () => {
-  it('200건을 모든 페이지에서 합쳐 판매량과 10% 수수료를 집계한다', async () => {
+  it('200건을 모든 페이지에서 합쳐 판매량과 7% 수수료를 집계한다', async () => {
     const calls = fake(c => {
       const p = Number(new URL(c.url, 'http://localhost').searchParams.get('page') ?? 0);
       return { ...page(Array.from({ length: 100 }, (_, i) => item({ orderId: `o${p * 100 + i}`, items: [{ optionId: 'op1', label: '크림', quantity: 1 }], totalAmount: 1000 }))), page: p, totalPages: 2, totalElements: 200 };
@@ -34,7 +34,7 @@ describe('판매자 주문 조회', () => {
     s.orders = await listSellerOrders('s1', { productId: 'p1', state: 'CONFIRMED' });
     expect(s.orders).toHaveLength(200);
     expect(new Set(s.orders.map(o => o.id)).size).toBe(200);
-    expect(feeFor(s, p)).toMatchObject({ sold: 200, revenue: 200000, fee: 20000, net: 180000 });
+    expect(feeFor(s, p)).toMatchObject({ sold: 200, revenue: 200000, fee: 14000, net: 186000 });
     expect(calls.map(c => new URL(c.url, 'http://localhost').searchParams.get('page'))).toEqual([null, '1']);
     expect(calls.every(c => c.url.includes('productId=p1') && c.url.includes('state=CONFIRMED'))).toBe(true);
   });

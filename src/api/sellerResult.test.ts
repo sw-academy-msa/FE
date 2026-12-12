@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { productSettlement } from './sellerOrders';
+import { productSettlement, salesFeeRate, settlementNet } from './sellerOrders';
 import { sellerProductFromApi } from './sellerProducts';
 import { mergeProducts, productFromApi } from './products';
 import { emptyState } from '../domain';
@@ -33,4 +33,17 @@ it('공개 상세의 남은 옵션 재고가 0이어도 판매자 최초 수량�
   mergeProducts(s, [productFromApi({ id: 'p1', sellerId: 's1', startsAt: '', endsAt: '', options: [{ id: 'o1', label: '카키', availableQuantity: 0 }], stock: { initialQuantity: 1, confirmedQuantity: 0, availableQuantity: 0 } } as ProductDetailDto)]);
   expect(s.products[0].options[0].stock).toBe(0);
   expect(s.products[0].listQuantity).toEqual({ total: 1, sold: 0 });
+});
+
+describe('판매 수수료 7% 인하', () => {
+  it('2026년 12월 정산월부터 7%를 적용하고 원 미만은 버린다', () => {
+    const dec = { ...settlement, month: '2026-12', products: [{ ...settlement.products[0], amount: 2019 }] };
+    expect(productSettlement(dec, 'p1')).toEqual({ gross: 2019, fee: 141, net: 1878, rate: 7 });
+    expect(settlementNet({ ...dec, confirmedAmount: 30000 })).toEqual({ gross: 30000, fee: 2100, net: 27900, rate: 7 });
+  });
+  it('2026년 11월 정산월까지는 기존 10%를 유지한다', () => {
+    expect(salesFeeRate('2026-11')).toBe(10);
+    expect(salesFeeRate('2026-12')).toBe(7);
+    expect(salesFeeRate('2027-01')).toBe(7);
+  });
 });
